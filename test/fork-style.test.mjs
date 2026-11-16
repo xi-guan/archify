@@ -183,6 +183,31 @@ test('sequence message labels sit clear of the arrowhead wing under them', () =>
   assert.ok(gaps(classic).every((gap) => gap === 2));
 });
 
+test('a sequence note hint names a y that clears the lifted label under it; classic keeps the upstream hint', () => {
+  const cwd = createScratchDirectory(path.join(os.tmpdir(), 'archify-fork-style-'));
+  const source = (replyY) => ({
+    schema_version: 1, diagram_type: 'sequence',
+    meta: { title: 'Fork note room', output: 'diagram.html', quality_profile: 'showcase' },
+    participants: [{ id: 'a', type: 'frontend', label: 'A' }, { id: 'b', type: 'backend', label: 'B' }],
+    messages: [
+      { id: 'ask', from: 'a', to: 'b', y: 180, label: 'ask', note: 'a note long enough to wrap onto a few lines under its message' },
+      { id: 'reply', from: 'b', to: 'a', y: replyY, label: 'reply' },
+    ],
+  });
+  const run = (diagram, env) => {
+    const input = path.join(cwd, 'source.json');
+    fs.writeFileSync(input, JSON.stringify(diagram));
+    return spawnSync(process.execPath, [cli, 'render', 'sequence', input, path.join(cwd, 'diagram.html')], { cwd, env, encoding: 'utf8' });
+  };
+  for (const env of [process.env, classic]) {
+    const blocked = run(source(190), env);
+    const hint = (blocked.stdout + blocked.stderr).match(/sits at y=(\d+) or below/);
+    assert.ok(hint, blocked.stdout + blocked.stderr);
+    const moved = run(source(Number(hint[1])), env);
+    assert.equal(moved.status, 0, moved.stdout + moved.stderr);
+  }
+});
+
 test('arrowheads are open chevrons of one fixed size inside the shared 10x7 marker box', () => {
   const definitions = renderDefinitions();
   const polygons = [...definitions.matchAll(/<polygon points="([^"]+)"/g)].map(([, points]) => points.split(',').map((pair) => pair.trim().split(' ').map(Number)));

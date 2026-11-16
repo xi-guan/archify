@@ -906,7 +906,8 @@ function validateSequence() {
         .filter(Boolean)
         .sort((a, b) => a.message.y - b.message.y)[0];
       if (!blocker) return;
-      const requiredY = Math.ceil(note.bottom + 22);
+      // fork: clear the blocker's label top wherever messageLabelTop puts it; classic's 20 above the line gives upstream's 22
+      const requiredY = Math.ceil(note.bottom + 2 + blocker.message.y - messageLabelTop(blocker.message));
       const blockerPath = `/messages/${blocker.index}/y`;
       report(`Note on message "${message.label}" wraps to ${lines} (down to y=${bottom}) and reaches message "${blocker.message.label}" at y=${blocker.message.y} — move "${blocker.message.label}" and later messages down so it sits at y=${requiredY} or below, or shorten the note.`, {
         code: 'sequence/note-overlap',
