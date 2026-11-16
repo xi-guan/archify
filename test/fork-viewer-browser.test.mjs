@@ -201,4 +201,22 @@ test('fork-style viewer pages on the web-app example; classic keeps upstream', {
     await run(`Archify.focus.clear({ updateUrl: false }); Archify.semanticLens.select('backend'); Archify.semanticLens.select('messagebus')`);
     assert.equal(await run(`document.querySelectorAll('[data-lens-reverse]').length`), 0);
   });
+
+  await t.test('fork notes open in the right rail on a wide screen; classic keeps them below', async () => {
+    const railState = () => run(`document.documentElement.getAttribute('data-reader-rail')`);
+    async function loadAt(file, width, height) {
+      await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+      await open(pathToFileURL(file).href + '?theme=light');
+      await run('document.fonts.ready');
+      await run('Archify.readerLayout.whenStable()');
+      return railState();
+    }
+    assert.equal(await loadAt(fork, 1920, 961), 'true', 'a wide screen docks the notes open beside the diagram');
+    assert.equal(await loadAt(fork, 1200, 900), 'bottom', 'below the rail floor the notes stay under the diagram');
+    assert.equal(await loadAt(classic, 1920, 961), 'bottom', 'classic keeps the upstream default');
+    await loadAt(fork, 1920, 961);
+    await run(`document.getElementById('rail-placement').click()`);
+    await run('Archify.readerLayout.whenStable()');
+    assert.equal(await railState(), 'bottom', 'the reader can still move them below');
+  });
 });
