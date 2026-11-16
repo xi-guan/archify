@@ -312,7 +312,8 @@ async function captureFrames(chromePath, tempRoot) {
   fs.mkdirSync(framesRoot, { recursive: true });
 
   const chromeArgs = [
-    '--headless=new', '--remote-debugging-pipe', '--disable-gpu', '--hide-scrollbars',
+    // fork: macOS Chromium copies its app on every launch and a killed browser leaves the copy behind
+    '--headless=new', '--remote-debugging-pipe', '--disable-features=MacAppCodeSignClone', '--disable-gpu', '--hide-scrollbars',
     '--disable-background-networking', '--disable-component-update', '--disable-default-apps',
     '--disable-sync', '--metrics-recording-only', '--no-first-run', '--no-default-browser-check',
     '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows',

@@ -357,6 +357,8 @@ const port = await freePort();
 let chromeStderr = '';
 const chromeProcess = spawn(chrome, [
   '--headless=new',
+  // fork: macOS Chromium copies its app on every launch and a killed browser leaves the copy behind
+  '--disable-features=MacAppCodeSignClone',
   '--disable-gpu',
   '--disable-dev-shm-usage',
   '--no-sandbox',
