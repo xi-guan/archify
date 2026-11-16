@@ -225,20 +225,32 @@ test('dataflow examples whose authored routes join unlike lines on one trunk sti
   for (const name of ['product-analytics.dataflow.json', 'event-stream.dataflow.json']) render(example(name), process.env, 'dataflow');
 });
 
-test('a dataflow label second line shows whenever its label does; classic hides it until full zoom', () => {
+test('dataflow labels show their second line at any zoom and cut only the flow lines under them; classic hides the line until full zoom and keeps the plate', () => {
   const source = {
     schema_version: 1, diagram_type: 'dataflow',
-    meta: { title: 'Fork label lines', output: 'diagram.html' },
+    meta: { title: 'Fork label cut', output: 'diagram.html' },
     stages: [{ label: 'In' }, { label: 'Out' }],
     nodes: [
       { id: 'a', type: 'backend', label: 'A', stage: 0, row: 0 },
       { id: 'b', type: 'database', label: 'B', stage: 1, row: 0 },
     ],
-    flows: [{ id: 'ab', from: 'a', to: 'b', label: 'plain', classification: 'every 3 minutes' }],
+    flows: [{ id: 'ab', from: 'a', to: 'b', label: 'a long flow label', classification: 'every 3 minutes' }],
   };
-  const line = (env) => render(source, env, 'dataflow').match(/<text [^>]*>every 3 minutes<\/text>/)[0];
-  assert.doesNotMatch(line(), /data-detail/);
-  assert.match(line(classic), /data-detail="fine"/);
+  const secondLine = (page) => page.match(/<text [^>]*>every 3 minutes<\/text>/)[0];
+  const html = render(source, process.env, 'dataflow');
+  const upstream = render(source, classic, 'dataflow');
+  assert.doesNotMatch(secondLine(html), /data-detail/);
+  assert.match(secondLine(upstream), /data-detail="fine"/);
+  const plate = html.match(/data-edge-id="ab">\s*<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"/).slice(1).join(',');
+  const cut = html.match(/<mask id="fork-label-cut"[^>]*>([\s\S]*?)<\/mask>/)[1];
+  const holes = [...cut.matchAll(/<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"[^>]*fill="#000"/g)].map((hole) => hole.slice(1).join(','));
+  assert.deepEqual(holes, [plate]);
+  // one mask on the group: a mask per line re-rasterized the canvas for every moving light and blanked the page on a loaded machine
+  assert.match(html, /<g mask="url\(#fork-label-cut\)">\s*<path [^>]*data-edge-id="ab"/);
+  assert.equal(html.match(/mask="url\(#fork-label-cut\)"/g).length, 1);
+  const template = fs.readFileSync(path.join(repoRoot, 'archify/assets/template.html'), 'utf8');
+  assert.match(template, /svg:has\(mask#fork-label-cut\) \[data-edge-from\] > rect\.c-mask \{ fill: transparent; \}/);
+  assert.doesNotMatch(upstream, /fork-label-cut/);
 });
 
 test('the viewer template keeps the frameless mode, safe back link, relay hold and comet wrap', () => {

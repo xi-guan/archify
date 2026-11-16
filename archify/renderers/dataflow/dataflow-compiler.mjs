@@ -1513,6 +1513,16 @@ ${edge}
         </g>`;
     }
 
+    // fork: label plates are see-through, so this cut hides only the flow lines under them and stage borders stay whole
+    function renderLabelCut() {
+      const holes = asArray(dataflow.flows).map((flow) => {
+        const [lx, ly] = resolvedLabelPoints.get(flow) || labelPoint(flow, pathFor(flow).points);
+        const { width: labelW, height: labelH } = resolvedLabelRects.find(rect => rect.relation === flow) || flowLabelSize(flow);
+        return `<rect x="${lx - labelW / 2}" y="${ly - 11}" width="${labelW}" height="${labelH}" rx="4" fill="#000"/>`;
+      });
+      return `\n        <defs><mask id="fork-label-cut" maskUnits="userSpaceOnUse" x="0" y="0" width="${viewBox[0]}" height="${viewBox[1]}"><rect width="${viewBox[0]}" height="${viewBox[1]}" fill="#fff"/>${holes.join('')}</mask></defs>`;
+    }
+
     const LEGEND_CATALOG = [
       { kind: 'emphasis', className: 'a-emphasis', marker: 'arrowhead-emphasis', strokeWidth: 1.8, swatchWidth: 34, swatchGap: 9, interactive: false },
       { kind: 'security', className: 'a-security', marker: 'arrowhead-security', swatchWidth: 34, swatchGap: 9, interactive: false },
@@ -1576,9 +1586,11 @@ ${edge}
       // ratio, so without intrinsic-height the desktop Reader can neither narrow
       // nor scroll it and every default dataflow fails the browser gate.
       const readerFit = dataflow.meta?.viewBox ? '' : ' data-reader-fit="intrinsic-height"';
+      // fork: one mask on the group, since a mask per line re-rasterizes the canvas for every moving light each frame
+      const flowPaths = asArray(dataflow.flows).map(renderFlowPath).join('\n');
       return `      <svg viewBox="0 0 ${viewBox[0]} ${viewBox[1]}"${readerFit} ${svgRootAttrs(dataflow.meta)} data-motion-choreography="stream">
 ${svgAccessibleText(dataflow.meta, 'dataflow')}
-${renderDefinitions(changeMarkerDefinitions(changeReview))}
+${renderDefinitions(changeMarkerDefinitions(changeReview))}${isClassicStyle() ? '' : renderLabelCut()}
 
         <!-- Background Grid -->
         <rect width="100%" height="100%" fill="url(#grid)" />
@@ -1587,7 +1599,7 @@ ${renderDefinitions(changeMarkerDefinitions(changeReview))}
 ${dataflow.stages.map(renderStage).join('\n\n')}
 
         <!-- Flow paths -->
-${asArray(dataflow.flows).map(renderFlowPath).join('\n')}
+${isClassicStyle() ? flowPaths : `        <g mask="url(#fork-label-cut)">\n${flowPaths}\n        </g>`}
 
         <!-- Nodes -->
 ${[...nodes.values()].map(renderNode).join('\n\n')}
