@@ -155,6 +155,50 @@ export function compileDataflow({ dataflow, sourceEvidence, qualityProfile: requ
     const portSpan = items => 32 + Math.max(0, items.length - 1) * Math.min(18,
       Math.ceil(Math.max(0, ...items.map(item => item.width * (item.incoming ? 7 : 1)))) + 2);
 
+    // fork: a line between rows yields a left/right side that a straight one-row line uses and takes the top/bottom facing its other node
+    const rowSides = new Map();
+    if (automaticShowcase && !isClassicStyle()) {
+      const flows = asArray(dataflow.flows).filter(flow => nodes.has(flow.from) && nodes.has(flow.to));
+      const sidesOf = flow => {
+        const from = nodes.get(flow.from), to = nodes.get(flow.to);
+        return { from: chosenSide(flow.fromSide, rowSides.get(flow)?.from || defaultFromSide(from, to)),
+          to: chosenSide(flow.toSide, rowSides.get(flow)?.to || defaultToSide(from, to)) };
+      };
+      const straight = flow => {
+        const from = nodes.get(flow.from), to = nodes.get(flow.to), { from: out, to: into } = sidesOf(flow);
+        if ((out === 'right' && into === 'left') || (out === 'left' && into === 'right')) return Math.abs(from.cy - to.cy) < 16;
+        if ((out === 'bottom' && into === 'top') || (out === 'top' && into === 'bottom')) return Math.abs(from.cx - to.cx) < 16;
+        return false;
+      };
+      const occupied = (id, side, except) => flows.some(other => other !== except && straight(other)
+        && ((other.from === id && sidesOf(other).from === side) || (other.to === id && sidesOf(other).to === side)));
+      for (const flow of flows) {
+        if (hasPinnedFlowGeometry(flow)) continue;
+        const from = nodes.get(flow.from), to = nodes.get(flow.to);
+        if (Math.abs(to.cy - from.cy) < (from.height + to.height) / 2 + 16) continue;
+        const sides = sidesOf(flow), moved = {};
+        for (const [field, node, other] of [['from', from, to], ['to', to, from]]) {
+          if (!['left', 'right'].includes(sides[field]) || !occupied(node.id, sides[field], flow)) continue;
+          const alternate = other.cy > node.cy ? 'bottom' : 'top';
+          if (!occupied(node.id, alternate, flow)) moved[field] = alternate;
+        }
+        if (!moved.from && !moved.to) continue;
+        const fromSide = moved.from || sides.from, toSide = moved.to || sides.to;
+        const start = anchor(from, fromSide), end = anchor(to, toSide);
+        const fromVertical = fromSide === 'top' || fromSide === 'bottom';
+        const toVertical = toSide === 'top' || toSide === 'bottom';
+        const middle = (start[1] + end[1]) / 2;
+        const points = normalizeRoutePoints(fromVertical && toVertical
+          ? [start, [start[0], middle], [end[0], middle], end]
+          : [start, fromVertical ? [start[0], end[1]] : [end[0], start[1]], end]);
+        if (!routeHonorsEndpointSides(points, fromSide, toSide)) continue;
+        if ([...nodes.values()].some(node => points.slice(1).some((point, index) =>
+          segmentIntersectsRect({ start: points[index], end: point }, node, 2)
+          && !((node.id === from.id && index === 0) || (node.id === to.id && index === points.length - 2))))) continue;
+        rowSides.set(flow, moved);
+      }
+    }
+
     const automaticSourceSides = new Map();
     if (automaticShowcase && rebalancePorts) {
       const flows = asArray(dataflow.flows);
@@ -495,6 +539,7 @@ export function compileDataflow({ dataflow, sourceEvidence, qualityProfile: requ
         diagramType: 'dataflow',
         relationCollection: 'flows',
         profile: dataflow.meta?.quality_profile,
+        nearPx: closeRunPx,
         includeSharedEndpoints: (left, right) => !sameStroke(left, right),
         routeHint: 'adjust route/via or channelX/channelY so unrelated flows do not visually merge'
       }));
@@ -652,8 +697,8 @@ export function compileDataflow({ dataflow, sourceEvidence, qualityProfile: requ
       const from = nodes.get(flow.from);
       const to = nodes.get(flow.to);
       return {
-        fromSide: chosenSide(flow.fromSide, automaticSourceSides.get(flow) || defaultFromSide(from, to)),
-        toSide: chosenSide(flow.toSide, defaultToSide(from, to)),
+        fromSide: chosenSide(flow.fromSide, automaticSourceSides.get(flow) || rowSides.get(flow)?.from || defaultFromSide(from, to)),
+        toSide: chosenSide(flow.toSide, rowSides.get(flow)?.to || defaultToSide(from, to)),
       };
     }
 
@@ -725,6 +770,8 @@ export function compileDataflow({ dataflow, sourceEvidence, qualityProfile: requ
     // fork: a bundled trunk draws one flow over the other, so only identical strokes may share one
     const sameStroke = (left, right) => isClassicStyle() || authoredCorridor(left) || authoredCorridor(right)
       || ((left.variant || 'default') === (right.variant || 'default') && flowStrokeWidth(left) === flowStrokeWidth(right));
+    // fork: two lines whose centres run under 4px apart read as one, like the 1px-apart pair a shared endpoint used to excuse
+    const closeRunPx = isClassicStyle() ? 0 : 4;
     // fork: an authored route keeps the trunk its author chose, as upstream does
     function authoredCorridor(flow) {
       return Boolean(flow.via || (flow.route && flow.route !== 'auto') || flow.channelX !== undefined || flow.channelY !== undefined);
@@ -1630,7 +1677,10 @@ ${renderLegend()}
   } catch (initial) {
     const layoutFailure = error => error?.archifyDiagnostics?.length
       && error.message.startsWith('Data-flow layout validation failed:');
-    if (!layoutFailure(initial)) throw initial;
+    // fork: close runs go to the author; the port retry can trade them for a detour around the whole canvas that still passes
+    const problems = initial?.message?.split('\n').filter(line => line.startsWith('- [')) || [];
+    const closeRunsOnly = problems.length > 0 && problems.every(line => line.startsWith('- [composition/close-parallel-run]'));
+    if (!layoutFailure(initial) || closeRunsOnly) throw initial;
     try {
       const recovered = attempt(true);
       if (recovered !== null) return recovered;

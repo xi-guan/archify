@@ -225,6 +225,90 @@ test('dataflow examples whose authored routes join unlike lines on one trunk sti
   for (const name of ['product-analytics.dataflow.json', 'event-stream.dataflow.json']) render(example(name), process.env, 'dataflow');
 });
 
+const flowRoutes = (html) => Object.fromEntries([...html.matchAll(/data-edge-id="([\w-]+)" data-composition-points="([^"]+)"/g)]
+  .map(([, id, points]) => [id, points.split(';').map((point) => point.split(',').map(Number))]));
+// parallel runs of two differently drawn lines closer than 4px for 8px or more read as one line
+function closeRuns(routes, flows) {
+  const runs = [];
+  const segments = (points) => points.slice(1).map((end, index) => [points[index], end]);
+  for (const [i, a] of flows.entries()) for (const b of flows.slice(i + 1)) {
+    if ((a.variant || 'default') === (b.variant || 'default')) continue;
+    for (const [p, q] of segments(routes[a.id])) for (const [r, s] of segments(routes[b.id])) {
+      for (const axis of [0, 1]) {
+        const across = 1 - axis;
+        if (p[across] !== q[across] || r[across] !== s[across] || Math.abs(p[across] - r[across]) >= 4) continue;
+        const overlap = Math.min(Math.max(p[axis], q[axis]), Math.max(r[axis], s[axis])) - Math.max(Math.min(p[axis], q[axis]), Math.min(r[axis], s[axis]));
+        if (overlap >= 8) runs.push(`${a.id} ~ ${b.id}`);
+      }
+    }
+  }
+  return runs;
+}
+
+test('dataflow lines along one row stay straight when lines from other rows reach the same nodes; classic bends them', () => {
+  const source = {
+    schema_version: 1, diagram_type: 'dataflow',
+    meta: { title: 'Fork row sides', output: 'diagram.html', quality_profile: 'showcase' },
+    stages: [{ label: 'Senders' }, { label: 'Mailbox' }, { label: 'Reader' }, { label: 'Files' }, { label: 'Read by' }],
+    nodes: [
+      { id: 'senders', type: 'external', label: 'Report senders', sublabel: 'mail servers', tag: 'reports', stage: 0, row: 0 },
+      { id: 'others', type: 'external', label: 'Anyone else', sublabel: 'any mail to the box', tag: 'may hold PII', stage: 0, row: 2 },
+      { id: 'inbox', type: 'messagebus', label: 'Inbox', sublabel: 'unread mail', tag: 'mail', stage: 1, row: 1 },
+      { id: 'archive', type: 'database', label: 'Archive', sublabel: 'every mail read', tag: 'never deleted', stage: 1, row: 3 },
+      { id: 'reader', type: 'backend', label: 'Mailbox pass', sublabel: 'every 30 min', tag: 'reader', stage: 2, row: 1 },
+      { id: 'raw', type: 'database', label: 'raw files', sublabel: 'new: original', tag: 'NEW', stage: 3, row: 0 },
+      { id: 'parsed', type: 'database', label: 'parsed.json', sublabel: 'existing: parsed', tag: 'existing', stage: 3, row: 1 },
+      { id: 'log', type: 'database', label: 'log.json', sublabel: 'new: line per mail', tag: 'NEW', stage: 3, row: 2 },
+      { id: 'check', type: 'backend', label: 'check', sublabel: 'new: compare', tag: 'NEW', stage: 4, row: 0 },
+      { id: 'page', type: 'frontend', label: 'Page', sublabel: 'figures + 2 new cards', tag: 'web', stage: 4, row: 1 },
+    ],
+    flows: [
+      { id: 'reports', from: 'senders', to: 'inbox', label: 'reports', classification: 'xml, gz or zip', variant: 'emphasis' },
+      { id: 'other-mail', from: 'others', to: 'inbox', label: 'other mail', classification: 'anyone can write', variant: 'security' },
+      { id: 'read', from: 'inbox', to: 'reader', label: 'mail + files', classification: 'API', variant: 'emphasis' },
+      { id: 'move', from: 'reader', to: 'archive', label: 'move when saved', classification: 'failed mail stays' },
+      { id: 'backfill', from: 'archive', to: 'reader', label: 'proposed backfill', classification: 'once, read-only', variant: 'dashed' },
+      { id: 'save-raw', from: 'reader', to: 'raw', label: 'file per report', classification: 'written 1st', variant: 'emphasis' },
+      { id: 'store', from: 'reader', to: 'parsed', label: 'new reports', classification: 'written 2nd', variant: 'emphasis' },
+      { id: 'save-log', from: 'reader', to: 'log', label: 'line per mail', classification: 'written 3rd', variant: 'security' },
+      { id: 'compare', from: 'raw', to: 'check', label: 'copy, compare', classification: 'temp dir, deleted' },
+      { id: 'raw-link', from: 'raw', to: 'page', label: 'file link', classification: 'text/plain' },
+      { id: 'figures', from: 'parsed', to: 'page', label: 'figures + list', classification: '7 and 30 days', variant: 'emphasis' },
+      { id: 'log-lines', from: 'log', to: 'page', label: 'mail lines', classification: 'last 30 days', variant: 'security' },
+    ],
+  };
+  const rowFlows = ['read', 'store', 'figures', 'compare'];
+  const routes = flowRoutes(render(source, process.env, 'dataflow'));
+  for (const id of rowFlows) assert.equal(routes[id].length, 2, `${id} bends: ${JSON.stringify(routes[id])}`);
+  assert.deepEqual(closeRuns(routes, source.flows), []);
+  const upstream = flowRoutes(render(source, classic, 'dataflow'));
+  assert.ok(rowFlows.some((id) => upstream[id].length > 2));
+});
+
+test('dataflow lines that run under 4px apart fail with the close run instead of a port retry; classic renders them', () => {
+  const cwd = createScratchDirectory(path.join(os.tmpdir(), 'archify-fork-style-'));
+  const input = path.join(repoRoot, 'test/fixtures/dataflow-first-draft/mixed-port-recovery.dataflow.json');
+  const run = (env) => spawnSync(process.execPath, [cli, 'render', 'dataflow', input, path.join(cwd, 'diagram.html')], { cwd, env, encoding: 'utf8' });
+  const result = run(process.env);
+  assert.notEqual(result.status, 0);
+  const problems = (result.stdout + result.stderr).split('\n').filter((line) => line.startsWith('- ['));
+  assert.ok(problems.length > 0 && problems.every((line) => line.startsWith('- [composition/close-parallel-run]')), problems.join('\n'));
+  assert.equal(run(classic).status, 0);
+});
+
+test('the corridor check counts lines a few px apart as one corridor only when asked', async () => {
+  const { collectAmbiguousCorridors } = await import('../archify/renderers/shared/geometry.mjs');
+  const routedRelations = [
+    { relation: { from: 'a', to: 'p' }, points: [[0, 100], [100, 100]] },
+    { relation: { from: 'b', to: 'p' }, points: [[40, 101], [140, 101]] },
+  ];
+  const sharedEndpoints = () => true;
+  assert.equal(collectAmbiguousCorridors({ routedRelations, includeSharedEndpoints: sharedEndpoints }).length, 0);
+  assert.equal(collectAmbiguousCorridors({ routedRelations, includeSharedEndpoints: sharedEndpoints, nearPx: 4 }).length, 1);
+  assert.equal(collectAmbiguousCorridors({ routedRelations: [routedRelations[0], { ...routedRelations[1], points: [[40, 104], [140, 104]] }],
+    includeSharedEndpoints: sharedEndpoints, nearPx: 4 }).length, 0);
+});
+
 test('dataflow labels show their second line at any zoom and cut only the flow lines under them; classic hides the line until full zoom and keeps the plate', () => {
   const source = {
     schema_version: 1, diagram_type: 'dataflow',

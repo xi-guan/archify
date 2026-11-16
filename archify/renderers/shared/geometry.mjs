@@ -734,6 +734,7 @@ export function cleanCrossingProblems({
 export function collectAmbiguousCorridors({
   routedRelations,
   minOverlapPx = 8,
+  nearPx = 0,
   includeSharedEndpoints = () => false,
   includeSharedEndpointCounterflow = () => false,
   allowShortWorkflowTrunks = false,
@@ -770,6 +771,7 @@ export function collectAmbiguousCorridors({
             left.points[leftSegment + 1],
             right.points[rightSegment],
             right.points[rightSegment + 1],
+            nearPx,
           );
           if (!overlap || overlap.length + 0.0001 < minOverlapPx) continue;
           if (allowShortWorkflowTrunks && shortWorkflowTrunk(left, right, leftSegment, rightSegment, overlap.length)) continue;
@@ -796,6 +798,7 @@ export function collectAmbiguousCorridors({
               overlapLength: overlap.length,
               overlapStart: overlap.start,
               overlapEnd: overlap.end,
+              gapPx: overlap.gap,
             };
           }
         }
@@ -875,6 +878,7 @@ export function cleanAmbiguousCorridorProblems({
   profileIsAuthoritative = false,
   routeHint = 'adjust route/via or channel coordinates so the relationships use separate corridors',
   minOverlapPx = 8,
+  nearPx = 0,
   includeSharedEndpoints = () => false,
   includeSharedEndpointCounterflow = () => false,
   allowShortWorkflowTrunks = false,
@@ -884,7 +888,7 @@ export function cleanAmbiguousCorridorProblems({
   if (severity === 'warning' && !allowShortWorkflowTrunks) return [];
   const routedRelations = collectEligibleRoutedRelations({ relations, endpointIds, pathFor });
 
-  return collectAmbiguousCorridors({ routedRelations, minOverlapPx, includeSharedEndpoints, includeSharedEndpointCounterflow, allowShortWorkflowTrunks }).map((hit) => {
+  return collectAmbiguousCorridors({ routedRelations, minOverlapPx, nearPx, includeSharedEndpoints, includeSharedEndpointCounterflow, allowShortWorkflowTrunks }).map((hit) => {
     const describe = ({ relation, relationIndex }) => {
       const id = relation.id ? ` id "${relation.id}"` : '';
       return `${relationCollection}[${relationIndex}]${id} "${relation.from}" -> "${relation.to}"`;
@@ -893,9 +897,13 @@ export function cleanAmbiguousCorridorProblems({
     const from = hit.overlapStart.map((value) => Math.round(value * 10) / 10).join(', ');
     const to = hit.overlapEnd.map((value) => Math.round(value * 10) / 10).join(', ');
     const hint = rePlanHint([hit.left.relation, hit.right.relation], routeHint);
-    const message = `[composition/ambiguous-corridor] ${severity === 'error' ? 'showcase' : 'standard'} ${diagramType} ${describe(hit.left)} shares a ${length}px corridor with ${describe(hit.right)} at [${from}] -> [${to}] (segments ${hit.leftSegment} and ${hit.rightSegment}; minimum ${minOverlapPx}px) — ${hint}.`;
+    // fork: a run beside another line, not on it, gets its own code so a renderer can tell the two apart
+    const beside = hit.gapPx > 0.0001;
+    const code = beside ? 'composition/close-parallel-run' : 'composition/ambiguous-corridor';
+    const shares = beside ? `runs ${length}px within ${Math.round(hit.gapPx * 10) / 10}px of` : `shares a ${length}px corridor with`;
+    const message = `[${code}] ${severity === 'error' ? 'showcase' : 'standard'} ${diagramType} ${describe(hit.left)} ${shares} ${describe(hit.right)} at [${from}] -> [${to}] (segments ${hit.leftSegment} and ${hit.rightSegment}; minimum ${minOverlapPx}px${beside ? `, lines under ${nearPx}px apart read as one` : ''}) — ${hint}.`;
     onDiagnostic({
-      code: 'composition/ambiguous-corridor',
+      code,
       severity,
       message,
       subject: relationshipSubject(diagramType, relationCollection, hit.left.relationIndex, hit.left.relation),
@@ -1442,14 +1450,16 @@ function mergeBorderOverlaps(overlaps, border) {
   }));
 }
 
-function collinearAxisOverlap(a, b, c, d) {
+// fork: nearPx also counts parallel runs closer than it, which read as one line
+function collinearAxisOverlap(a, b, c, d, nearPx = 0) {
   const epsilon = 0.0001;
+  const apart = Math.max(epsilon, nearPx - epsilon);
   const horizontal = Math.abs(a[1] - b[1]) <= epsilon
     && Math.abs(c[1] - d[1]) <= epsilon
-    && Math.abs(a[1] - c[1]) <= epsilon;
+    && Math.abs(a[1] - c[1]) <= apart;
   const vertical = Math.abs(a[0] - b[0]) <= epsilon
     && Math.abs(c[0] - d[0]) <= epsilon
-    && Math.abs(a[0] - c[0]) <= epsilon;
+    && Math.abs(a[0] - c[0]) <= apart;
   if (!horizontal && !vertical) return null;
   const axis = horizontal ? 0 : 1;
   const low = Math.max(Math.min(a[axis], b[axis]), Math.min(c[axis], d[axis]));
@@ -1460,6 +1470,7 @@ function collinearAxisOverlap(a, b, c, d) {
     length: high - low,
     start: horizontal ? [low, fixed] : [fixed, low],
     end: horizontal ? [high, fixed] : [fixed, high],
+    gap: horizontal ? Math.abs(a[1] - c[1]) : Math.abs(a[0] - c[0]),
   };
 }
 
