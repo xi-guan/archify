@@ -4,7 +4,6 @@ import { esc, renderDefinitions, textUnits } from '../shared/utils.mjs';
 import {
   animateAttr,
   focusNodeAttrs,
-  focusNodeTitle,
   loadDiagram,
   svgAccessibleText,
   svgRootAttrs,
@@ -520,7 +519,6 @@ function renderEvent(card, order) {
     ? `\n          ${renderChangeBadge(card, nodeChangeBadgePos({ x: card.left, y: card.top, width: card.width, height: card.height }, { rx: 7, rightInset: sourceEvidence?.nodes?.[card.id]?.length ? 28 : 0 }))}`
     : '';
   return `        <g ${focusNodeAttrs(card.id, card.title, passport, locale)}${changeNodeAttrs(changeReview, card)} data-timeline-at="${esc(card.at)}" data-timeline-ms="${card.t}" data-timeline-x="${card.x}">
-          ${focusNodeTitle(card.title, passport)}
           <rect x="${card.left}" y="${card.top}" width="${card.width}" height="${card.height}" rx="7" class="c-mask"/>
           <rect x="${card.left}" y="${card.top}" width="${card.width}" height="${card.height}" rx="7" class="c-${tone} tl-card"${animateAttr(tl.meta, 'node', order)} stroke-width="1"/>
           ${accent}

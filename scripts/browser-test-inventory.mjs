@@ -23,6 +23,7 @@ export const browserTestFiles = [
   'motion-governor-browser.test.mjs',
   'finder-browser.test.mjs',
   'intent-trace-browser.test.mjs',
+  'hover-light-browser.test.mjs',
   'semantic-lens-browser.test.mjs',
   'reading-address-browser.test.mjs',
   'route-probe-browser.test.mjs',
@@ -68,4 +69,6 @@ export const browserTestFiles = [
   'diagram-quality-e2e-browser.test.mjs',
   'node-index-route-browser.test.mjs',
   'update-notice-browser.test.mjs',
+  'header-dock-browser.test.mjs',
+  'fork-viewer-browser.test.mjs',
 ];

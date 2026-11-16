@@ -2,7 +2,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { esc, renderDefinitions, renderSemanticSigil, textUnits } from '../shared/utils.mjs';
 import { NODE_CARD_ATTR, nodeCardStyle } from '../shared/node-card-style.mjs';
-import { animateAttr, focusEdgeAttrs, focusNodeAttrs, focusNodeTitle, loadDiagramWithBrandMarks, renderDrilldownMark, resolveNodeDrilldowns, wrapSingleChildAnchor, writeDiagram, svgAccessibleText, svgRootAttrs } from '../shared/cli.mjs';
+import { animateAttr, focusEdgeAttrs, focusNodeAttrs, loadDiagramWithBrandMarks, renderDrilldownMark, resolveNodeDrilldowns, wrapSingleChildAnchor, writeDiagram, svgAccessibleText, svgRootAttrs } from '../shared/cli.mjs';
 import { componentBox, boundaryBox, connectionPath } from '../shared/layout-report.mjs';
 import { rendererFailure, throwDiagnosticProblems, withIsolatedDiagnosticRecording } from '../shared/diagnostics.mjs';
 import { legendFootprint, relationshipLegendObstacles, resolveLegend, renderLegend as renderResolvedLegend } from '../shared/legend.mjs';
@@ -423,7 +423,7 @@ const boundsFor = boxes => containNestedBoundaryFrames(asArray(arch.boundaries)
   .map(boundary => boundaryRect(boundary, boxes)).filter(Boolean));
 const forRouting = boundaries => boundaries.map(boundary => ({
   ...boundary,
-  radius: boundary.kind === 'security-group' ? 8 : 12,
+  radius: 8,
 }));
 let rawBoundaries = boundsFor(components);
 const routingFrames = forRouting(rawBoundaries);
@@ -434,6 +434,7 @@ const makeRouter = (boxes, boundaries = rawBoundaries, routingOptions = {}) => {
     automaticPlacement: Boolean(automaticPositions),
     ...routingOptions,
     fixedCanvas: Boolean(arch.meta?.viewBox),
+    cornerRadius: 5,
     frames: forRouting(boundaries),
     acceptSimplification: (before, after) => {
       acceptedProblems ??= labelProblems(resolveConnectionComposition(boxes, before, boundaries));
@@ -541,7 +542,7 @@ function resolveBoundaryTitles(scene, connectionGeometry, rawBoundaries) {
 // Run the same title, canvas and label placement for a route proposal and
 // for the SVG. The router's provisional label reservations only prune probes.
 function routeStrokeWidth(relation) {
-  return relation.width || (relation.variant === 'emphasis' ? 1.8 : 1.5);
+  return relation.width || (relation.variant === 'emphasis' ? 1.3 : 1);
 }
 
 function routeMarkerScale(points, stroke) {
@@ -1982,7 +1983,7 @@ function validateArchitecture({
     ...boundary,
     id: boundary.id || index,
     kind: boundary.kind || 'boundary',
-    radius: boundary.kind === 'security-group' ? 8 : 12,
+    radius: 8,
   }));
   const problems = [];
   const diagnostics = [];
@@ -2560,13 +2561,13 @@ function buildLayoutReport() {
 // ---- Rendering ---------------------------------------------------------------
 function renderBoundaryFrame(b, index) {
   const cls = b.kind === 'security-group' ? 'c-security-group' : 'c-region';
-  const rx = b.kind === 'security-group' ? 8 : 12;
+  const rx = 8;
   return `        <rect data-graph-role="structural-frame" data-composition-frame-kind="${esc(b.kind || 'boundary')}" data-composition-frame-id="${index}" data-composition-frame-label="${esc(b.label)}"${changeFrameAttrs(changeReview, b)} x="${b.x}" y="${b.y}" width="${b.width}" height="${b.height}" rx="${rx}" class="${cls}" stroke-width="1"/>`;
 }
 
 function renderBoundaryLabel(b, index) {
   const labelCls = b.kind === 'security-group' ? 't-security' : 't-cloud';
-  const rx = b.kind === 'security-group' ? 8 : 12;
+  const rx = 8;
   const badge = renderChangeBadge(b, frameChangeBadgePos(b.title, {
     maxRight: b.x + b.width - layout.boundaryLabelFrameInset,
     fallback: nodeChangeBadgePos(b, { rx }),
@@ -2749,13 +2750,12 @@ function renderComponent(c) {
     hasSub && centredTextBox(c.x + rows.sublabel.x, c.y + rows.sublabel.y, rows.sublabel.font, c.sublabel),
     rows.tag && centredTextBox(c.x + rows.tag.x, c.y + rows.tag.y, rows.tag.font, c.tag),
   ];
-  const badgePosition = nodeChangeBadgePos({ ...c, y: badgeY }, { rx: 8, rightInset: brand ? 26 : 0, avoid: badgeY === c.y ? textBoxes : null });
+  const badgePosition = nodeChangeBadgePos({ ...c, y: badgeY }, { rx: 5, rightInset: brand ? 26 : 0, avoid: badgeY === c.y ? textBoxes : null });
   const changeBadge = renderChangeBadge(c, badgePosition);
   const badge = changeBadge ? `\n          ${changeBadge}` : '';
   return wrapSingleChildAnchor(`        <g ${focusNodeAttrs(c.id, c.label, passport, arch.meta.locale)}${changeNodeAttrs(changeReview, c)}>
-          ${focusNodeTitle(c.label, passport)}
-          <rect x="${c.x}" y="${c.y}" width="${c.width}" height="${c.height}" rx="8" class="c-mask"/>
-          <rect x="${c.x}" y="${c.y}" width="${c.width}" height="${c.height}" rx="8" class="${fill}"${animateAttr(arch.meta, 'node', componentSteps.get(c.id))} stroke-width="1.5"/>
+          <rect x="${c.x}" y="${c.y}" width="${c.width}" height="${c.height}" rx="5" class="c-mask"/>
+          <rect x="${c.x}" y="${c.y}" width="${c.width}" height="${c.height}" rx="5" class="${fill}"${animateAttr(arch.meta, 'node', componentSteps.get(c.id))} stroke-width="1.5"/>
           ${renderSemanticSigil(c.type, { icon: c.icon, x: c.x + 6, y: c.y + 6 })}${brand ? `\n          ${brand}` : ''}
           <text data-node-label=""${hasSub && !compact ? ' data-detail-anchor=""' : ''} x="${c.x + rows.title.x}" y="${c.y + rows.title.y}" class="t-primary" font-size="${rows.title.font}" font-weight="600" text-anchor="middle">${esc(c.label)}</text>${sub}${tag}${mark}${badge}
         </g>`, drilldowns);
@@ -2810,7 +2810,7 @@ function renderSvg() {
   const readerPrimaryText = arch.meta?.viewBox ? '' : ' data-reader-primary-text="14"';
   return `      <svg viewBox="0 0 ${viewBox[0]} ${viewBox[1]}" ${svgRootAttrs(arch.meta)} ${NODE_CARD_ATTR}${readerFit}${readerMinimumText}${readerPrimaryText}>
 ${svgAccessibleText(arch.meta, 'architecture')}
-${renderDefinitions(markerDefinitions.join(''))}
+${renderDefinitions(markerDefinitions.join(''), { fixedArrowheads: true })}
 ${nodeCardStyle()}
 
         <!-- Background Grid -->
