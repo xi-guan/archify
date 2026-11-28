@@ -696,9 +696,10 @@ export function compileDataflow({ dataflow, sourceEvidence, qualityProfile: requ
     function flowSides(flow) {
       const from = nodes.get(flow.from);
       const to = nodes.get(flow.to);
+      const channelSide = isClassicStyle() ? null : { 'bottom-channel': 'bottom', 'top-channel': 'top' }[flow.route];
       return {
-        fromSide: chosenSide(flow.fromSide, automaticSourceSides.get(flow) || rowSides.get(flow)?.from || defaultFromSide(from, to)),
-        toSide: chosenSide(flow.toSide, rowSides.get(flow)?.to || defaultToSide(from, to)),
+        fromSide: chosenSide(flow.fromSide, channelSide || automaticSourceSides.get(flow) || rowSides.get(flow)?.from || defaultFromSide(from, to)),
+        toSide: chosenSide(flow.toSide, channelSide || rowSides.get(flow)?.to || defaultToSide(from, to)),
       };
     }
 
