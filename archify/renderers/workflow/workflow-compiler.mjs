@@ -5492,7 +5492,7 @@ function measuredContentBounds(fitOccupiedRanks = false) {
           - GROUP_FRAME_TOP_INSET - GROUP_FRAME_BOTTOM_INSET
         : layout.laneH - layout.laneTitleH - 16,
     }, `group ${group.id}`);
-    if (workflow.schema_version === 2) {
+    if (workflow.schema_version === 2 || !CLASSIC_WORKFLOW_STYLE) {
       const frameY = laneTop(group.lane) + layout.laneTitleH + GROUP_FRAME_TOP_INSET;
       const labelBaseline = frameY + GROUP_LABEL_BASELINE_OFFSET;
       includeRect({
@@ -5657,14 +5657,42 @@ function renderGroup(group, index) {
     : layout.laneH - layout.laneTitleH - 16;
   const cls = group.variant === 'security' ? 'c-security-group' : 'c-lane';
   const textClass = variantAccent(group.variant);
-  const labelY = workflow.schema_version === 2 ? y + GROUP_LABEL_BASELINE_OFFSET : y + 14;
+  const labelY = workflow.schema_version === 2 || !CLASSIC_WORKFLOW_STYLE ? y + GROUP_LABEL_BASELINE_OFFSET : y + 14;
   const changeAttrs = changeFrameAttrs(changeReview, groupFrame(workflow, group));
   const badge = renderChangeBadge(group, frameChangeBadgePos(
-    frameTitleBox(span.x + 10, labelY, 7, group.label),
+    frameTitleBox(groupTitleX(group, labelY), labelY, 7, group.label),
     { maxRight: span.x + span.width - 6, fallback: nodeChangeBadgePos({ x: span.x, y, width: span.width, height }, { rx: WORKFLOW.groupRadius }) },
   ));
-  return `        <rect data-graph-role="structural-frame" data-composition-frame-kind="group" data-composition-frame-id="group-${index}"${changeAttrs} x="${span.x}" y="${y}" width="${span.width}" height="${height}" rx="${WORKFLOW.groupRadius}" class="${cls}" stroke-width="1"/>
-        <text${changeAttrs} x="${span.x + 10}" y="${labelY}" class="${textClass}" font-size="7" font-weight="600">${esc(group.label)}</text>${badge ? `\n        ${badge}` : ''}`;
+  const title = `<text${changeAttrs} x="${span.x + 10}" y="${labelY}" class="${textClass}" font-size="7" font-weight="600">${esc(group.label)}</text>`;
+  return `        <rect data-graph-role="structural-frame" data-composition-frame-kind="group" data-composition-frame-id="group-${index}"${changeAttrs} x="${span.x}" y="${y}" width="${span.width}" height="${height}" rx="${WORKFLOW.groupRadius}" class="${cls}" stroke-width="1"/>${CLASSIC_WORKFLOW_STYLE ? `
+        ${title}` : ''}${badge ? `\n        ${badge}` : ''}`;
+}
+
+function groupTitleX(group, labelY) {
+  const span = groupSpan(group);
+  const x = span.x + 10;
+  if (CLASSIC_WORKFLOW_STYLE) return x;
+  const box = frameTitleBox(x, labelY, 7, group.label);
+  const crossings = [...pathCache.values()]
+    .flatMap(({ points }) => points.slice(1).map((end, index) => [points[index], end]))
+    .filter(([start, end]) => Math.abs(start[0] - end[0]) < 0.01
+      && Math.min(start[1], end[1]) < box.y + box.height + 3 && Math.max(start[1], end[1]) > box.y - 3)
+    .map(([start]) => start[0])
+    .sort((a, b) => a - b);
+  let left = x;
+  for (const crossing of crossings) {
+    if (crossing > left - 6 && crossing < left + box.width + 6) left = crossing + 8;
+  }
+  return left + box.width <= span.x + span.width - 6 ? left : x;
+}
+
+function renderGroupTitle(group) {
+  const labelY = laneTop(group.lane) + layout.laneTitleH + GROUP_FRAME_TOP_INSET + GROUP_LABEL_BASELINE_OFFSET;
+  const x = groupTitleX(group, labelY);
+  const box = frameTitleBox(x, labelY, 7, group.label);
+  const changeAttrs = changeFrameAttrs(changeReview, groupFrame(workflow, group));
+  return `        <rect x="${box.x - 3}" y="${box.y}" width="${box.width + 6}" height="${box.height}" rx="3" class="c-mask"/>
+        <text${changeAttrs} x="${x}" y="${labelY}" class="${variantAccent(group.variant)}" font-size="7" font-weight="600">${esc(group.label)}</text>`;
 }
 
 // Automatic showcase canvases stop sublabel shrinking at the desktop floor.
@@ -5870,7 +5898,7 @@ ${workflow.edges.map(renderEdgePath).join('\n')}
 ${[...nodes.values()].map(renderNode).join('\n\n')}
 
         <!-- Edge labels -->
-${workflow.edges.map(renderEdgeLabel).join('\n')}
+${workflow.edges.map(renderEdgeLabel).join('\n')}${CLASSIC_WORKFLOW_STYLE ? '' : `\n${asArray(workflow.groups).map(renderGroupTitle).join('\n')}`}
 
         <!-- Legend -->
 ${renderLegend()}
