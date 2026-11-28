@@ -461,7 +461,7 @@ function messageGeometry(message) {
 
 // fork: the label background ends 5.5 above the line so it clears the 4.79 arrowhead wing under it
 function messageLabelTop(message) {
-  return message.y - (isClassicStyle() ? 20 : Math.max(20, layout.labelH + 5.5));
+  return message.y - (isClassicStyle() ? 20 : Math.max(20, messageLabelHeight + 5.5));
 }
 
 function messageLabelBox(message, relationIndex = null) {
