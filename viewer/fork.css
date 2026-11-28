@@ -143,11 +143,11 @@ html[data-fork-style][data-preset="classic"][data-theme] .diagram-container svg:
 html[data-fork-style][data-preset="classic"][data-theme] .diagram-container svg [data-graph-role="automatic-crossover"] > [data-graph-role="automatic-crossover-underlay"] { stroke: var(--mask); stroke-width: 5.25; }
 html[data-fork-style][data-preset="classic"][data-theme] .diagram-container svg [data-graph-role="automatic-crossover"]:has(> :is(.a-emphasis, .a-security)) > [data-graph-role="automatic-crossover-underlay"] { stroke-width: 5.75; }
 
-/* sequence: dotted hairline lifelines, type-coloured activation bars, returns drawn as dashed messages */
+/* sequence: dotted hairline lifelines, type-coloured activation bars, returns in short dashes so they read apart from long-dashed async messages */
 html[data-fork-style][data-preset="classic"][data-theme] .diagram-container svg[data-motion-choreography="sequence"] > path.a-default { stroke: var(--lane-stroke); stroke-width: 1; stroke-dasharray: 2 4; }
 html[data-fork-style][data-preset="classic"][data-theme] .diagram-container svg[data-motion-choreography="sequence"] > rect:is(.c-frontend, .c-backend, .c-database, .c-cloud, .c-security, .c-messagebus, .c-external) { stroke-width: 1.25; rx: 3px; }
 html[data-fork-style][data-preset="classic"][data-theme] .diagram-container svg[data-motion-choreography="sequence"] > rect.c-mask { rx: 3px; }
-html[data-fork-style][data-preset="classic"][data-theme] .diagram-container svg[data-motion-choreography="sequence"] :is([data-edge-from], [data-legend-kind], [data-legend-semantic-kind]) > path.a-default[stroke-dasharray] { stroke: var(--arrow-dashed); stroke-width: calc(1.25px + var(--fork-trace-add)); stroke-dasharray: 6 4; }
+html[data-fork-style][data-preset="classic"][data-theme] .diagram-container svg[data-motion-choreography="sequence"] :is([data-edge-from], [data-legend-kind], [data-legend-semantic-kind]) > path.a-default[stroke-dasharray] { stroke: var(--arrow-dashed); stroke-width: calc(1.25px + var(--fork-trace-add)); stroke-dasharray: 2.5 3; }
 
 /* edge labels sit in a borderless mask capsule; rx 8 = half the 16-high label (rx alone would turn a long box into an ellipse); sequence message names stay unboxed */
 html[data-fork-style][data-preset="classic"][data-theme] .diagram-container svg [data-edge-from] > rect.c-mask { fill: var(--mask); stroke: none; rx: 8px; }
