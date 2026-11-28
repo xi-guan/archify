@@ -1532,6 +1532,7 @@ export function chromeVisualBrowserArgs(profileRoot, {
     '--disable-features=MacAppCodeSignClone',
     '--disable-gpu',
     '--hide-scrollbars',
+    '--mute-audio',
     '--disable-background-networking',
     '--disable-component-update',
     '--disable-default-apps',

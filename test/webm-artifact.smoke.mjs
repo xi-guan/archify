@@ -360,6 +360,7 @@ const chromeProcess = spawn(chrome, [
   // fork: macOS Chromium copies its app on every launch and a killed browser leaves the copy behind
   '--disable-features=MacAppCodeSignClone',
   '--disable-gpu',
+  '--mute-audio',
   '--disable-dev-shm-usage',
   '--no-sandbox',
   '--allow-file-access-from-files',
