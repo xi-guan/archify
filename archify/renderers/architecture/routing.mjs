@@ -164,6 +164,8 @@ export function* closeReciprocalLanes(points, otherPoints) {
   }
 }
 
+export const ARCHITECTURE_CORNER_RADIUS = 5;
+
 // Use the same architecture route preferences for rendering and placement checks.
 export function createArchitectureRouter(components, connections, {
   frames = [], fixedCanvas = false, automaticPlacement = false, acceptSimplification,
@@ -182,6 +184,7 @@ export function createArchitectureRouter(components, connections, {
     acceptSimplification,
     // Intrinsic canvases can use one outward stub without shrinking their text.
     readabilityBottomMargin: fixedCanvas ? 0 : 24,
+    cornerRadius: ARCHITECTURE_CORNER_RADIUS,
     frames,
     labelRectFor: (conn, points, { routes, labels }) => (conn.label ? reservedLabelRect({
       label: { relation: conn, label: conn.label, ...connectionLabelBoxAt(conn, labelPoint(conn, points)) },
@@ -1140,7 +1143,7 @@ export function createRouter(components, connections = [], {
 
   const crossingPaths = new WeakMap();
   function crossingPath(points) {
-    if (!crossingPaths.has(points)) crossingPaths.set(points, prepareCrossingPath(roundedPathSegments(points, 8)));
+    if (!crossingPaths.has(points)) crossingPaths.set(points, prepareCrossingPath(roundedPathSegments(points, cornerRadius)));
     return crossingPaths.get(points);
   }
 
@@ -1498,7 +1501,7 @@ export function createRouter(components, connections = [], {
           for (const entry of group) {
             const { conn, points, sides, labelAt } = byConnection.get(entry.conn);
             entry.points = points;
-            cachePath(conn, { points, d: roundedPath(points, 8), ...(labelAt ? { labelAt } : {}) }, sides);
+            cachePath(conn, { points, d: roundedPath(points, cornerRadius), ...(labelAt ? { labelAt } : {}) }, sides);
             jointlyImproved.add(conn);
           }
           reservedLabels = labels;
@@ -1566,7 +1569,7 @@ export function createRouter(components, connections = [], {
                 const turn = [...point];
                 turn[axis] = geometry.end[axis];
                 const points = normalizeRoutePoints([...entry.points.slice(0, index + 1), turn, geometry.end]);
-                candidates.push({ points, d: roundedPath(points, 8) });
+                candidates.push({ points, d: roundedPath(points, cornerRadius) });
               }
             }
             for (const routed of candidates) {
@@ -1824,7 +1827,7 @@ export function createRouter(components, connections = [], {
           }
           if (!best) continue;
           const { points, sides, rect } = best;
-          const routed = { points, d: roundedPath(points, 8), ...(rect ? { labelAt: [rect.lx, rect.ly] } : {}) };
+          const routed = { points, d: roundedPath(points, cornerRadius), ...(rect ? { labelAt: [rect.lx, rect.ly] } : {}) };
           if (acceptSimplification && connections.some(connection => connection.label)
               && !acceptSimplification(other => pathCache.get(other), other => other === conn ? routed : pathCache.get(other))) {
             planningMetrics.residualLabelRejectionCount += 1;
@@ -1905,7 +1908,7 @@ export function createRouter(components, connections = [], {
               });
               if (!clear) continue;
               candidates.forEach(({ conn, points }, entryIndex) => {
-                cachePath(conn, { points, d: roundedPath(points, 8) }, selectedSides.get(conn));
+                cachePath(conn, { points, d: roundedPath(points, cornerRadius) }, selectedSides.get(conn));
                 entries[entryIndex].points = points;
               });
               reservedLabels = labels;
@@ -1966,7 +1969,7 @@ export function createRouter(components, connections = [], {
                 || others.some(other => crossingPoints(next, other) > crossingPoints(points, other))) continue;
             const rect = labelRectFor?.(conn, next, { routes: [...others.map(other => other.points), next], labels: labels.map(label => label.rect) });
             if (!labelClears(rect, conn, others, labels)) continue;
-            const routed = { points: next, d: roundedPath(next, 8), ...(rect ? { labelAt: [rect.lx, rect.ly] } : {}) };
+            const routed = { points: next, d: roundedPath(next, cornerRadius), ...(rect ? { labelAt: [rect.lx, rect.ly] } : {}) };
             if (acceptSimplification && !acceptSimplification(other => pathCache.get(other),
               other => other === conn ? routed : pathCache.get(other))) continue;
             entry.points = next;
@@ -2061,7 +2064,7 @@ export function createRouter(components, connections = [], {
             const gain = before.debt + before.frame - after.debt - after.frame;
             const rect = labelRectFor?.(conn, next, { routes: [...others.map(other => other.points), next], labels: labels.map(label => label.rect) });
             const hint = labelClears(rect, conn, others, labels) ? rect : null;
-            const routed = { points: next, d: roundedPath(next, 8), ...(hint ? { labelAt: [hint.lx, hint.ly] } : {}) };
+            const routed = { points: next, d: roundedPath(next, cornerRadius), ...(hint ? { labelAt: [hint.lx, hint.ly] } : {}) };
             feasible.push({ routed, sides, rect: hint, gain, length: routeLength(next) });
           }
           // Provisional labels can block the best lane on paper. Check the
@@ -2143,7 +2146,7 @@ export function createRouter(components, connections = [], {
                 });
                 const hint = labelClears(rect, conn, routes, nextLabels) ? rect : null;
                 if (hint) nextLabels.push({ conn, rect: hint });
-                return [conn, { points, d: roundedPath(points, 8), ...(hint ? { labelAt: [hint.lx, hint.ly] } : {}) }];
+                return [conn, { points, d: roundedPath(points, cornerRadius), ...(hint ? { labelAt: [hint.lx, hint.ly] } : {}) }];
               }));
               compositions -= 1;
               if (acceptSimplification && !acceptSimplification(conn => pathCache.get(conn),
@@ -2473,7 +2476,7 @@ export function createRouter(components, connections = [], {
               || [...closeParallelRuns(next, other.points, 3)].some(run => run.overlap >= 8))) continue;
         attempts -= 1;
         compositions -= 1;
-        const routed = { points: next, d: roundedPath(next, 8) };
+        const routed = { points: next, d: roundedPath(next, cornerRadius) };
         if (!accept(conn, routed, sides, runs.length > 0, Boolean(detached))) continue;
         cachePath(conn, routed, sides);
         entry.points = next;
@@ -2658,7 +2661,7 @@ export function createRouter(components, connections = [], {
     function install(candidates) {
       if (!compositions) return false;
       compositions -= 1;
-      const changes = candidates.map(({ conn, points, sides }) => ({ conn, sides, routed: { points, d: roundedPath(points, 8) } }));
+      const changes = candidates.map(({ conn, points, sides }) => ({ conn, sides, routed: { points, d: roundedPath(points, cornerRadius) } }));
       if (!accept(changes)) return false;
       for (const [index, { conn, sides, routed }] of changes.entries()) {
         cachePath(conn, routed, sides);
@@ -2766,7 +2769,7 @@ export function createRouter(components, connections = [], {
           || others.some((other, index) => crossingPoints(points, other) > crossingCounts[index])) continue;
       if (!remainingCompositions) break;
       remainingCompositions -= 1;
-      const routed = { points, d: roundedPath(points, 8) };
+      const routed = { points, d: roundedPath(points, cornerRadius) };
       if (!accept(routed, sides, length < currentLength)) continue;
       cachePath(conn, routed, sides);
       return true;

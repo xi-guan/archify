@@ -19,7 +19,7 @@ import { facingLabelSpacingCandidate, labelBesideStraightShaft, sideCardPortPref
 import { placeCrossedLeaf, placeCrossedSinks, facingFramePlacements } from './crossed-leaf-placement.mjs';
 import { blockedLinkCount, centeredFanOutCandidates, chainReflowCandidates, compositionImbalance, crossingPlacementCandidates, directLinkCandidates, foldedChain, frameAttachmentCandidates, frameEnclosureCandidates, groupMoveCanPreserveRoutes, groupMovePreservesRoutes, measuredCrossingPairs, nearAlignmentCandidates, pendantSubtreeCandidates, routeSpanMeasures, sharedNeighborCandidates, sharedSinkColumnCandidates, strongestLayerOrder, terminalBranchCandidates } from './automatic-placement-candidates.mjs';
 import {
-  closeReciprocalLanes, createArchitectureRouter, connectionLabelBoxAt, parallelFrameRunLength,
+  ARCHITECTURE_CORNER_RADIUS, closeReciprocalLanes, createArchitectureRouter, connectionLabelBoxAt, parallelFrameRunLength,
   MIN_PARALLEL_DEPARTURE, parallelRunMeasures, READABLE_FRAME_GAP, READABLE_PORT_GAP,
 } from './routing.mjs';
 import { placeAutomaticLabels } from '../shared/automatic-labels.mjs';
@@ -57,6 +57,7 @@ import {
   arrowClassMap,
   edgeLabelAccent,
 } from '../shared/geometry.mjs';
+
 
 const componentTextFit = {
   titleCornerClearance: 40,
@@ -434,7 +435,6 @@ const makeRouter = (boxes, boundaries = rawBoundaries, routingOptions = {}) => {
     automaticPlacement: Boolean(automaticPositions),
     ...routingOptions,
     fixedCanvas: Boolean(arch.meta?.viewBox),
-    cornerRadius: 5,
     frames: forRouting(boundaries),
     acceptSimplification: (before, after) => {
       acceptedProblems ??= labelProblems(resolveConnectionComposition(boxes, before, boundaries));
@@ -555,7 +555,7 @@ function routeMarkerScale(points, stroke) {
   // Preserve the marker's aspect ratio. Reserve 60% of the drawn approach
   // for the shaft and limit the full triangle to 24 × 16.8 SVG units.
   if (!lastLeg || lastLeg - 8 >= 25 * maxScale) return maxScale;
-  const last = roundedPathSegments(points, 8).findLast(({ start, end }) =>
+  const last = roundedPathSegments(points, ARCHITECTURE_CORNER_RADIUS).findLast(({ start, end }) =>
     start[0] !== end[0] || start[1] !== end[1]);
   return Math.min(maxScale, Math.hypot(last.end[0] - last.start[0], last.end[1] - last.start[1]) / 25);
 }
@@ -716,7 +716,7 @@ function labelProblems({ routes, labels, titles, viewBox, boxes, protectedEndpoi
   };
   const byIndex = new Map(routes.map(route => [route.relationIndex, route]));
   const drawn = drawnOwnership && new Map(routes.map(route => [
-    route.relationIndex, prepareCrossingPath(roundedPathSegments(route.points, 8)),
+    route.relationIndex, prepareCrossingPath(roundedPathSegments(route.points, ARCHITECTURE_CORNER_RADIUS)),
   ]));
   const canvas = { x: 0, y: 0, width: viewBox[0], height: viewBox[1] };
   for (const [index, label] of labels.entries()) {
@@ -1045,7 +1045,7 @@ function finishAutomaticLabels(scene, repairFixedCanvas = false, { canMove, side
   const arrowheads = scene.arrowheads.length ? scene.arrowheads : routeArrowheads(scene.routes);
   const frameOutlines = repairFixedCanvas ? forRouting(scene.titles.boundaries).map(frameOutline) : [];
   const strokes = scene.routes.map(({ points, relation, relationIndex }) => {
-    const path = prepareCrossingPath(roundedPathSegments(points, 8));
+    const path = prepareCrossingPath(roundedPathSegments(points, ARCHITECTURE_CORNER_RADIUS));
     return { path, relationIndex, corners: { ...path, segments: path.segments.filter(segment => segment.control) },
       halfWidth: routeStrokeWidth(relation) / 2 };
   });
@@ -1218,7 +1218,7 @@ function repairFixedCanvasLabels(scene) {
         canMove: rect => rect.relation === label.relation, sideOnly: true, requiresSlot,
       } : undefined);
       const placed = candidate.labels[index];
-      const path = prepareCrossingPath(roundedPathSegments(next.points, 8));
+      const path = prepareCrossingPath(roundedPathSegments(next.points, ARCHITECTURE_CORNER_RADIUS));
       const halfWidth = routeStrokeWidth(label.relation) / 2;
       if (placed === label || (requiresSlot && !requiresSlot(placed)) || maskCoversArrowhead(placed, ownMarker(candidate, placed))
           || candidate.labels.some(rect => (rect !== placed || blocked || !shorter)
@@ -1262,7 +1262,7 @@ function simplifyFinishedComposition(initial, sceneRouter = router) {
       ? { ...route, ...updates.get(route.relation).routed } : route);
     const changedRoutes = routes.filter(route => updates.has(route.relation));
     const strokes = changedRoutes.map(({ points, relation }) => ({
-      path: prepareCrossingPath(roundedPathSegments(points, 8)), halfWidth: routeStrokeWidth(relation) / 2,
+      path: prepareCrossingPath(roundedPathSegments(points, ARCHITECTURE_CORNER_RADIUS)), halfWidth: routeStrokeWidth(relation) / 2,
     }));
     const coversStroke = rect => strokes.some(({ path, halfWidth }) => drawnPathRectClearance(path, rect, halfWidth) < halfWidth);
     const arrowheads = routeArrowheads(routes);
@@ -1408,7 +1408,7 @@ function drawnLabelProblems(scene) {
   const problems = labelProblems({ ...scene, arrowheads: routeArrowheads(scene.routes) }, automaticLabelOwnershipMargin);
   const outlines = forRouting(scene.titles.boundaries).map(frameOutline);
   for (const { points, relation, relationIndex } of scene.routes) {
-    const path = prepareCrossingPath(roundedPathSegments(points, 8));
+    const path = prepareCrossingPath(roundedPathSegments(points, ARCHITECTURE_CORNER_RADIUS));
     const halfWidth = routeStrokeWidth(relation) / 2;
     for (const label of scene.labels) {
       const clearance = drawnPathRectClearance(path, label, halfWidth);
@@ -2398,7 +2398,7 @@ function validateArchitecture({
     relationCollection: 'connections',
     profile: arch.meta?.quality_profile,
     includeSharedEndpoints: () => true,
-    visiblePathFor: ({ points }) => prepareCrossingPath(roundedPathSegments(points, 8)),
+    visiblePathFor: ({ points }) => prepareCrossingPath(roundedPathSegments(points, ARCHITECTURE_CORNER_RADIUS)),
     visibleCrossingFor: (left, right) => visibleCrossings(left, right, 1)[0],
     // Automatic architecture routes render with an opaque crossover halo.
     // That makes a proper X visually unambiguous while explicit authored
