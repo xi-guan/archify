@@ -42,6 +42,17 @@ const FORK = Object.freeze({
   }),
 });
 
+// fork: 1.4 keeps the chevron as large as upstream's triangle on a 1.4-wide line
+export const ARROW_SCALE = 1.4;
+export const FORK_CHEVRON = Object.freeze([[6.42, 0.08], [9.85, 3.5], [6.42, 6.92], [5.58, 6.08], [8.15, 3.5], [5.58, 0.92]]);
+
+export function forkInitialMarker(dotX, tipX, y) {
+  if (isClassicStyle()) return null;
+  const round = (value) => Math.round(value * 100) / 100;
+  const chevron = FORK_CHEVRON.map(([px, py]) => `${round(tipX + (px - 9.85) * ARROW_SCALE)} ${round(y + (py - 3.5) * ARROW_SCALE)}`).join(', ');
+  return `<circle cx="${dotX}" cy="${y}" r="4.5" style="fill: var(--arrow-emphasis)"/><path d="M ${dotX + 4.5} ${y} L ${round(tipX - 0.85 * ARROW_SCALE)} ${y}" class="a-emphasis" stroke-width="1.4"/><polygon points="${chevron}" style="fill: var(--arrow-emphasis)"/>`;
+}
+
 export function forkStyle() {
   return isClassicStyle() ? CLASSIC : FORK;
 }

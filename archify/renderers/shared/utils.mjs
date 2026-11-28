@@ -5,7 +5,7 @@ import {
   translateMessage,
   viewerCatalog,
 } from './i18n.mjs';
-import { forkStyle, isClassicStyle } from './fork-style.mjs';
+import { ARROW_SCALE, FORK_CHEVRON, forkStyle, isClassicStyle } from './fork-style.mjs';
 
 export { esc };
 export { isClassicStyle };
@@ -19,7 +19,7 @@ export function renderDefinitions(extra = '') {
   // fork: an open chevron in upstream's 10x7 box; ARCHIFY_FORK_STYLE=classic keeps upstream's solid triangle
   const head = isClassicStyle()
     ? '0 0, 10 3.5, 0 7'
-    : '6.42 0.08, 9.85 3.5, 6.42 6.92, 5.58 6.08, 8.15 3.5, 5.58 0.92';
+    : FORK_CHEVRON.map((point) => point.join(' ')).join(', ');
   // fork: the chevron is drawn in the 10x7 box and shown ARROW_SCALE larger
   const box = isClassicStyle()
     ? 'markerWidth="10" markerHeight="7"'
@@ -166,8 +166,6 @@ const TEMPLATE_PLACEHOLDERS = [
 // fork: viewer/fork.css as inlined by generate-viewer; classic pages can never match it, so they drop it
 const FORK_CSS_RE = /[ \t]*\/\* fork style \(archify-design v3\)[\s\S]*?\/\* fork style end \*\/\r?\n/;
 
-// fork: 1.4 keeps the chevron as large as upstream's triangle on a 1.4-wide line
-const ARROW_SCALE = 1.4;
 // fork: the fixed chevron tip reaches 0.85 box units past the line end and fork.css draws card borders 1.25 wide
 const ARROW_TIP_TRIM = 0.85 * ARROW_SCALE + 1.25 / 2;
 // fork: the chevron's arms start 3.42 box units back from its tip
