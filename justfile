@@ -33,14 +33,13 @@ pull:
 setup:
     #!/usr/bin/env bash
     set -euo pipefail
-    echo "→ installing npm dependencies"
-    npm ci --no-audit --no-fund
-    npm --prefix archify ci --no-audit --no-fund
+    echo "→ installing pnpm dependencies"
+    pnpm install --frozen-lockfile
     echo "✓ setup complete"
 
 # run the full test suite
 test:
-    @npm run test:full
+    @pnpm run test:full
 
 # move the installed skill into the archive
 _archive:
