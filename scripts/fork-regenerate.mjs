@@ -19,7 +19,8 @@ run('npm', ['--prefix', 'archify', 'run', 'generate:viewer']);
 const template = fs.readFileSync(path.join(root, 'archify/assets/template.html'), 'utf8');
 const webAppFile = path.join(root, 'examples/web-app.html');
 let webApp = fs.readFileSync(webAppFile, 'utf8');
-const owned = (block) => !block.includes('type="application/json"');
+const owned = (block) => !block.includes('type="application/json"') &&
+  !block.startsWith('<style id="code-analysis-entry-style">');
 for (const tag of ['style', 'script']) {
   const pattern = new RegExp(`<${tag}[^>]*>[\\s\\S]*?<\\/${tag}>`, 'g');
   const fresh = (template.match(pattern) || []).filter((b) => !b.includes('[PROJECT NAME]') && owned(b));
@@ -36,7 +37,6 @@ for (const tag of ['style', 'script']) {
 fs.writeFileSync(webAppFile, webApp);
 
 run('npm', ['--prefix', 'archify', 'run', 'render:examples']);
-run(process.execPath, ['archify/scripts/render-examples.mjs']);
 run(process.execPath, ['scripts/build-gallery.mjs']);
 run(process.execPath, ['scripts/build-readme-showcase.mjs']);
 

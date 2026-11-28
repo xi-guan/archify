@@ -7,7 +7,7 @@ _default:
     @just --list --unsorted --list-heading '' --list-prefix='- '
 
 derived_subject := "chore: regenerate derived files"
-derived_paths := "examples archify/examples docs archify/assets/template.html"
+derived_paths := "examples archify/examples docs archify/assets/template.html archify/story/native-motion.js"
 
 # rebase local work onto upstream and rebuild the derived-files commit
 pull:
