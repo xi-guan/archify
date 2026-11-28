@@ -630,7 +630,8 @@
       function renderSpeed() {
         var name = viewerText('viewer.motion.speed.' + speed);
         html.style.setProperty('--motion-tempo', String(SPEEDS[speed]));
-        speedLabel.textContent = name;
+        if (speedLabel) speedLabel.textContent = name;
+        if (!speedBtn) return;
         speedBtn.setAttribute('aria-label', viewerText('viewer.motion.speed', { speed: name }));
         speedBtn.title = viewerText('viewer.motion.speed', { speed: name });
       }
@@ -660,7 +661,7 @@
         renderAmbient(paused || owner || html.hasAttribute('data-embed') || html.hasAttribute('data-share-playback') || html.hasAttribute('data-document-hidden'));
         btn.setAttribute('aria-pressed', paused ? 'false' : 'true');
         btn.disabled = systemPaused;
-        speedBtn.disabled = systemPaused;
+        if (speedBtn) speedBtn.disabled = systemPaused;
         label.textContent = viewerText(paused ? 'viewer.motion.still' : 'viewer.motion.live');
         if (paused && lastEffectivePaused !== true && Archify.routeProbe && Archify.routeProbe.isJourneyPlaying && Archify.routeProbe.isJourneyPlaying()) {
           Archify.routeProbe.pauseJourney({ preserveElapsed: true, reason: systemPaused ? 'reduced-motion' : (hasSuspension() ? 'hidden' : 'still') });
@@ -759,7 +760,7 @@
 
       if (!capable) {
         btn.hidden = true;
-        speedBtn.hidden = true;
+        if (speedBtn) speedBtn.hidden = true;
         html.removeAttribute('data-motion-capable');
         html.removeAttribute('data-motion');
         html.removeAttribute('data-motion-owner');
@@ -786,12 +787,14 @@
       btn.hidden = false;
       readerPaused = readStored() !== 'live';
       btn.addEventListener('click', function () { setPaused(!readerPaused); });
-      speedBtn.hidden = false;
       speed = readSpeed();
       renderSpeed();
-      speedBtn.addEventListener('click', function () {
-        setSpeed(SPEED_ORDER[(SPEED_ORDER.indexOf(speed) + 1) % SPEED_ORDER.length]);
-      });
+      if (speedBtn) {
+        speedBtn.hidden = false;
+        speedBtn.addEventListener('click', function () {
+          setSpeed(SPEED_ORDER[(SPEED_ORDER.indexOf(speed) + 1) % SPEED_ORDER.length]);
+        });
+      }
       if (motionQuery) {
         if (typeof motionQuery.addEventListener === 'function') motionQuery.addEventListener('change', render);
         else if (typeof motionQuery.addListener === 'function') motionQuery.addListener(render);
