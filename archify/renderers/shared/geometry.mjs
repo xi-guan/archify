@@ -3,6 +3,7 @@
 // ({x, y, width, height, cx, cy}) in.
 
 import { recordDiagnostic } from './diagnostics.mjs';
+import { edgeWidth, forkStyle } from './fork-style.mjs';
 
 // In degraded mode (no ajv) a type-wrong top-level field reaches the renderer.
 // Coerce non-arrays to [] so the module-level Maps build without throwing and
@@ -813,7 +814,7 @@ function shortWorkflowTrunk(left, right, leftSegment, rightSegment, length) {
   if (length > 24 + 0.0001) return false;
   const a = left.relation, b = right.relation;
   const variant = (edge) => edge.variant || 'default';
-  const width = (edge) => edge.width || (variant(edge) === 'emphasis' ? 1.3 : 1);
+  const width = (edge) => edgeWidth(edge, forkStyle().workflow.edgeWidth);
   if (variant(a) !== variant(b) || width(a) !== width(b) || (a.role || '') !== (b.role || '')) return false;
   const same = (p, q) => Math.abs(p[0] - q[0]) < 0.0001 && Math.abs(p[1] - q[1]) < 0.0001;
   const source = left.sourceEndpoint !== false && right.sourceEndpoint !== false
@@ -843,7 +844,7 @@ export function collectArrowheadCollisions({ routedRelations, allowShortWorkflow
     const vertical = Math.abs(tip[0] - previous[0]) < 0.0001;
     const axis = vertical ? 0 : 1;
     const direction = Math.sign(tip[1 - axis] - previous[1 - axis]);
-    const halfWidth = 3.5 * Math.max(1, entry.relation.width || (entry.relation.variant === 'emphasis' ? 1.3 : 1));
+    const halfWidth = 3.5 * Math.max(forkStyle().minimumArrowheadWidth, edgeWidth(entry.relation, forkStyle().arrowheadEdgeWidth));
     const key = `${entry.relation.to}\u0000${axis}\u0000${direction}`;
     const siblings = incoming.get(key) || [];
     const current = { ...entry, tip, halfWidth };

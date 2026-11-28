@@ -17,6 +17,7 @@
 // sizes (architecture sublabels are 9px, the rest are 7px).
 
 import { textUnits, SEMANTIC_SIGIL_INSET, SEMANTIC_SIGIL_SIZE, SEMANTIC_SIGIL_FOOTPRINT, SOURCE_BADGE_FOOTPRINT } from './utils.mjs';
+import { isClassicStyle } from './fork-style.mjs';
 
 // widthFactor: px of advance width per text unit, per px of font size.
 // horizontalPadding: total px reserved inside the box so text never touches
@@ -59,7 +60,13 @@ export function nodeLabelLayout({ width, height, rows, side = 'left', brand = fa
   const right = width - (brand ? 26 : side === 'right' ? SEMANTIC_SIGIL_FOOTPRINT + 2 : 4)
     - (source ? SOURCE_BADGE_FOOTPRINT : 0);
   if (result.x - labelWidth / 2 >= left && result.x + labelWidth / 2 <= right) return result;
-  // never shift sideways: an off-centre title misaligns with the centred sublabel and tag.
+  // fork style never shifts sideways: an off-centre title misaligns with the centred sublabel and tag.
+  if (isClassicStyle() && labelWidth <= right - left) {
+    // Round away from the icon, retaining the node centre whenever possible.
+    result.x = Math.min(Math.floor((right - labelWidth / 2) * 10) / 10,
+      Math.max(result.x, Math.ceil((left + labelWidth / 2) * 10) / 10));
+    return result;
+  }
   // Keep the existing font sizes and put the text below the decoration rail.
   // Conservative ascent/descent bounds also protect CJK and fallback fonts.
   let bottom = Math.max(brand ? 22 : SEMANTIC_SIGIL_FOOTPRINT, source ? 19 : 0);
@@ -72,7 +79,9 @@ export function nodeLabelLayout({ width, height, rows, side = 'left', brand = fa
     result.ys = ys;
     return result;
   }
-  {
+  if (source || !isClassicStyle()) {
+    // A source badge adds a second decoration on the right. On short boxes,
+    // restoring the original rows would put the title back under that badge.
     // fork: also without a source badge, since the title never shifts sideways to clear the icon.
     // Try compact leading before giving up the dedicated text rail. Retain
     // every font size and the authored box; only this crowded fallback packs

@@ -7,17 +7,19 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { renderDefinitions } from '../archify/renderers/shared/utils.mjs';
 
-// these widths, bands and markers describe the classic look; test/fork-style.test.mjs covers the default one
+// centered_lanes bands and the default markers are checked in the classic look; line weights and fixed markers in the default one
 process.env.ARCHIFY_FORK_STYLE = 'classic';
 const cli = fileURLToPath(new URL('../archify/bin/archify.mjs', import.meta.url));
+const defaultStyle = { ...process.env };
+delete defaultStyle.ARCHIFY_FORK_STYLE;
 
-function render(t, type, diagram) {
+function render(t, type, diagram, env = process.env) {
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'archify-line-weight-'));
   t.after(() => fs.rmSync(cwd, { recursive: true, force: true }));
   const input = path.join(cwd, 'source.json');
   const output = path.join(cwd, 'diagram.html');
   fs.writeFileSync(input, JSON.stringify(diagram));
-  const result = spawnSync(process.execPath, [cli, 'render', type, input, output], { cwd, encoding: 'utf8' });
+  const result = spawnSync(process.execPath, [cli, 'render', type, input, output], { cwd, env, encoding: 'utf8' });
   assert.equal(result.status, 0, result.stdout + result.stderr);
   return fs.readFileSync(output, 'utf8');
 }
@@ -56,14 +58,14 @@ function assertLineHierarchy(html) {
   // the live-motion entrance pulse must not thicken or glow every card on load
   assert.ok(html.includes('svg[data-node-ui][data-animation][data-preset] { --node-pulse-stroke: 0.8px; --node-glow-name: none; }'), 'entrance pulse override');
   assert.match(html, /@keyframes archify-node-pulse \{\s*0%, 72%, 100% \{ filter: none; stroke-width: var\(--node-pulse-stroke, 1\.5\); \}/);
-  assert.equal((html.match(/<marker id="arrowhead[^"]*" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto" markerUnits="userSpaceOnUse">/g) || []).length, 4);
+  assert.equal((html.match(/<marker id="arrowhead[^"]*" markerWidth="[\d.]+" markerHeight="[\d.]+"(?: viewBox="0 0 10 7")? refX="9" refY="3.5" orient="auto" markerUnits="userSpaceOnUse">/g) || []).length, 4);
   const widths = edgeWidths(html);
   assert.deepEqual(widths['a-emphasis'], ['1.3']);
   assert.deepEqual(widths['a-default'], ['1']);
   assert.deepEqual(nodeRadii(html), ['5']);
   assert.deepEqual(frameRadii(html), ['8']);
-  assert.ok(html.includes('svg[data-node-ui] .c-lane[data-composition-frame-kind=lane] { rx: 3px; stroke: none;'), 'lanes are borderless and square');
-  assert.ok(html.includes('svg[data-node-ui] [data-composition-frame-kind=exception-lane] { fill: none; stroke: none; }'), 'exception lane has no inner frame');
+  assert.ok(html.includes('svg[data-node-ui] .c-lane[data-composition-frame-kind="lane"] { rx: 3px; stroke: none;'), 'lanes are borderless and square');
+  assert.ok(html.includes('svg[data-node-ui] [data-composition-frame-kind="exception-lane"] { fill: none; stroke: none; }'), 'exception lane has no inner frame');
   assert.equal(largestBendRadius(html), 5);
 }
 
@@ -74,7 +76,7 @@ test('other diagram types keep arrowheads that scale with their stroke', () => {
 test('sequence arrowheads keep their size instead of growing with the message stroke', t => {
   const diagram = JSON.parse(fs.readFileSync(new URL('../archify/examples/cache-miss-request.sequence.json', import.meta.url), 'utf8'));
   diagram.meta.output = 'diagram.html';
-  const html = render(t, 'sequence', diagram);
+  const html = render(t, 'sequence', diagram, defaultStyle);
   assert.equal((html.match(/<marker id="arrowhead[^"]*" [^>]*markerUnits="userSpaceOnUse">/g) || []).length, 4);
 });
 
@@ -92,7 +94,7 @@ test('workflow connectors outweigh card borders, with tighter corners', t => {
       { id: 'ab', from: 'a', to: 'b' },
       { id: 'ac', from: 'a', to: 'c', variant: 'emphasis', fromSide: 'bottom', toSide: 'left' },
     ],
-  }));
+  }, defaultStyle));
 });
 
 test('meta.centered_lanes sits workflow nodes in the vertical middle of their lane', t => {
@@ -114,7 +116,7 @@ test('meta.centered_lanes sits workflow nodes in the vertical middle of their la
   const lanes = [...html.matchAll(/<rect [^>]*data-composition-frame-kind="lane"[^>]*y="([\d.]+)"[^>]*height="([\d.]+)"/g)]
     .map(([, y, h]) => Number(y) + Number(h) / 2);
   const nodes = ['a', 'b'].map(id => {
-    const [, y, h] = html.match(new RegExp(`data-node-id="${id}"[^>]*>\\s*<rect [^>]*y="([\\d.]+)"[^>]*height="([\\d.]+)"`));
+    const [, y, h] = html.match(new RegExp(`data-node-id="${id}"[^>]*>\\s*(?:<title>[^<]*</title>\\s*)?<rect [^>]*y="([\\d.]+)"[^>]*height="([\\d.]+)"`));
     return Number(y) + Number(h) / 2;
   });
   assert.deepEqual(nodes, lanes);
@@ -134,5 +136,5 @@ test('architecture connectors outweigh card borders, with tighter corners', t =>
       { from: 'a', to: 'c', variant: 'emphasis', fromSide: 'bottom', toSide: 'left' },
     ],
     boundaries: [{ kind: 'region', label: 'Backend', wraps: ['a', 'b', 'c'] }],
-  }));
+  }, defaultStyle));
 });

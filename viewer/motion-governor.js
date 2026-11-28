@@ -57,8 +57,9 @@
       var svg = document.querySelector('.diagram-container svg');
       var btn = document.getElementById('btn-motion');
       var label = document.getElementById('motion-label');
-      var speedBtn = document.getElementById('btn-motion-speed');
-      var speedLabel = document.getElementById('motion-speed-label');
+      var forkLook = html.hasAttribute('data-fork-style');
+      var speedBtn = forkLook ? document.getElementById('btn-motion-speed') : null;
+      var speedLabel = forkLook ? document.getElementById('motion-speed-label') : null;
       var speed = 'normal';
       var motionQuery = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
       var rendering = html.hasAttribute('data-motion-render');
@@ -614,6 +615,7 @@
         } catch (_) {}
       }
       function readSpeed() {
+        if (!forkLook) return 'normal';
         var stored = null;
         try { stored = localStorage.getItem(SPEED_KEY); } catch (_) {}
         return Object.prototype.hasOwnProperty.call(SPEEDS, stored) ? stored : 'normal';

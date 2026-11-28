@@ -57,7 +57,7 @@ const lanes = (html) => [...html.matchAll(/<rect [^>]*data-composition-frame-kin
 const laneTitles = (html) => [...html.matchAll(/<text x="([\d.]+)" y="([\d.]+)" class="t-muted" font-size="([\d.]+)"[^>]*>\d\d \//g)]
   .map(([, x, y, size]) => ({ x: Number(x), y: Number(y), size: Number(size) }));
 const nodeBox = (html, id) => {
-  const [, y, height] = html.match(new RegExp(`data-node-id="${id}"[^>]*>\\s*<rect [^>]*y="([\\d.]+)"[^>]*height="([\\d.]+)"`));
+  const [, y, height] = html.match(new RegExp(`data-node-id="${id}"[^>]*>\\s*(?:<title>[^<]*</title>\\s*)?<rect [^>]*y="([\\d.]+)"[^>]*height="([\\d.]+)"`));
   return { y: Number(y), height: Number(height) };
 };
 
@@ -402,4 +402,34 @@ test('every checked-in v2 workflow still compiles in the default style', () => {
     compiled += 1;
   }
   assert.ok(compiled >= 20, `compiled ${compiled} v2 workflows`);
+});
+
+test('no diagram type puts a native title tooltip in the svg; names stay in aria-label; classic keeps the titles', () => {
+  const examples = [
+    ['architecture', 'web-app.architecture.json'], ['workflow', 'agent-tool-call.workflow.json'],
+    ['sequence', 'cache-miss-request.sequence.json'], ['dataflow', 'event-stream.dataflow.json'],
+    ['lifecycle', 'agent-run.lifecycle.json'], ['erd', 'orders.erd.json'], ['class', 'payments.class.json'],
+    ['tree', 'payment-platform.tree.json'], ['timeline', 'payment-incident.timeline.json'],
+    ['waterfall', 'checkout-request.waterfall.json'],
+  ];
+  const primarySvg = (html) => html.match(/<svg\b[\s\S]*?<\/svg>/g).reduce((a, b) => (b.length > a.length ? b : a));
+  for (const [type, name] of examples) {
+    const source = { ...example(name), meta: { ...example(name).meta, output: 'diagram.html' } };
+    const svg = primarySvg(render(source, process.env, type));
+    assert.doesNotMatch(svg, /<title\b/, type);
+    assert.match(svg, /^<svg[^>]* aria-label="[^"]+" aria-describedby="archify-diagram-description"/, type);
+    assert.match(svg, /<g id="node-[^"]+"[^>]*aria-label="[^"]+"/, type);
+    assert.match(primarySvg(render(source, classic, type)), /<title id="archify-diagram-title">/, type);
+  }
+});
+
+test('a title that reaches the corner icon stays centred instead of shifting sideways', async () => {
+  const { nodeLabelLayout } = await import('../archify/renderers/shared/text-fit.mjs');
+  const rows = [{ text: 'tele-analytics', font: 10, y: 21 }, { text: '最新值和日汇总', font: 7, y: 37 }, { text: 'ClickHouse', font: 7, y: 47 }];
+  for (const width of [112, 120]) {
+    const layout = nodeLabelLayout({ width, height: 58, rows });
+    assert.equal(layout.x, width / 2);
+    assert.equal(layout.sigilSize, 11);
+    assert.ok(layout.ys[0] - 10 >= 17 && layout.ys[2] + 7 * 0.3 <= 58);
+  }
 });

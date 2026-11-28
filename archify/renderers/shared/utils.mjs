@@ -5,22 +5,17 @@ import {
   translateMessage,
   viewerCatalog,
 } from './i18n.mjs';
+import { forkStyle, isClassicStyle } from './fork-style.mjs';
 
 export { esc };
-
-// fork: ARCHIFY_FORK_STYLE=classic keeps the pre-redesign look that upstream tests and derived files pin; read per call so a test can change it after import
-export function isClassicStyle() {
-  return process.env.ARCHIFY_FORK_STYLE === 'classic';
-}
+export { isClassicStyle };
 
 // `extra` appends type-owned definitions (the entity renderer's cardinality
 // markers) inside the same <defs>. Callers that pass nothing keep the exact
-// bytes the five longer-standing renderers already emit. `fixedArrowheads`
-// keeps arrowheads 10 units long whatever the stroke, so a bend just before
-// the target stays visible.
-export function renderDefinitions(extra = '', { fixedArrowheads = false } = {}) {
+// bytes the five longer-standing renderers already emit.
+export function renderDefinitions(extra = '') {
   // fork: every type draws its arrowhead at one fixed size instead of scaling with the line
-  const units = fixedArrowheads || !isClassicStyle() ? ' markerUnits="userSpaceOnUse"' : '';
+  const units = forkStyle().fixedArrowheads ? ' markerUnits="userSpaceOnUse"' : '';
   // fork: an open chevron in upstream's 10x7 box; ARCHIFY_FORK_STYLE=classic keeps upstream's solid triangle
   const head = isClassicStyle()
     ? '0 0, 10 3.5, 0 7'

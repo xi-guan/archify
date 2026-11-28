@@ -2,7 +2,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { esc, renderDefinitions, renderSemanticSigil, textUnits } from '../shared/utils.mjs';
 import { NODE_CARD_ATTR, nodeCardStyle } from '../shared/node-card-style.mjs';
-import { animateAttr, focusEdgeAttrs, focusNodeAttrs, loadDiagramWithBrandMarks, renderDrilldownMark, resolveNodeDrilldowns, wrapSingleChildAnchor, writeDiagram, svgAccessibleText, svgRootAttrs } from '../shared/cli.mjs';
+import { animateAttr, focusEdgeAttrs, focusNodeAttrs, focusNodeTitle, loadDiagramWithBrandMarks, renderDrilldownMark, resolveNodeDrilldowns, wrapSingleChildAnchor, writeDiagram, svgAccessibleText, svgRootAttrs } from '../shared/cli.mjs';
 import { componentBox, boundaryBox, connectionPath } from '../shared/layout-report.mjs';
 import { rendererFailure, throwDiagnosticProblems, withIsolatedDiagnosticRecording } from '../shared/diagnostics.mjs';
 import { legendFootprint, relationshipLegendObstacles, resolveLegend, renderLegend as renderResolvedLegend } from '../shared/legend.mjs';
@@ -19,7 +19,7 @@ import { facingLabelSpacingCandidate, labelBesideStraightShaft, sideCardPortPref
 import { placeCrossedLeaf, placeCrossedSinks, facingFramePlacements } from './crossed-leaf-placement.mjs';
 import { blockedLinkCount, centeredFanOutCandidates, chainReflowCandidates, compositionImbalance, crossingPlacementCandidates, directLinkCandidates, foldedChain, frameAttachmentCandidates, frameEnclosureCandidates, groupMoveCanPreserveRoutes, groupMovePreservesRoutes, measuredCrossingPairs, nearAlignmentCandidates, pendantSubtreeCandidates, routeSpanMeasures, sharedNeighborCandidates, sharedSinkColumnCandidates, strongestLayerOrder, terminalBranchCandidates } from './automatic-placement-candidates.mjs';
 import {
-  ARCHITECTURE_CORNER_RADIUS, closeReciprocalLanes, createArchitectureRouter, connectionLabelBoxAt, parallelFrameRunLength,
+  closeReciprocalLanes, createArchitectureRouter, connectionLabelBoxAt, parallelFrameRunLength,
   MIN_PARALLEL_DEPARTURE, parallelRunMeasures, READABLE_FRAME_GAP, READABLE_PORT_GAP,
 } from './routing.mjs';
 import { placeAutomaticLabels } from '../shared/automatic-labels.mjs';
@@ -57,7 +57,9 @@ import {
   arrowClassMap,
   edgeLabelAccent,
 } from '../shared/geometry.mjs';
+import { edgeWidth, forkStyle } from '../shared/fork-style.mjs';
 
+const ARCHITECTURE = forkStyle().architecture;
 
 const componentTextFit = {
   titleCornerClearance: 40,
@@ -424,7 +426,7 @@ const boundsFor = boxes => containNestedBoundaryFrames(asArray(arch.boundaries)
   .map(boundary => boundaryRect(boundary, boxes)).filter(Boolean));
 const forRouting = boundaries => boundaries.map(boundary => ({
   ...boundary,
-  radius: 8,
+  radius: ARCHITECTURE.frameRadius(boundary.kind),
 }));
 let rawBoundaries = boundsFor(components);
 const routingFrames = forRouting(rawBoundaries);
@@ -542,7 +544,7 @@ function resolveBoundaryTitles(scene, connectionGeometry, rawBoundaries) {
 // Run the same title, canvas and label placement for a route proposal and
 // for the SVG. The router's provisional label reservations only prune probes.
 function routeStrokeWidth(relation) {
-  return relation.width || (relation.variant === 'emphasis' ? 1.3 : 1);
+  return edgeWidth(relation, ARCHITECTURE.edgeWidth);
 }
 
 function routeMarkerScale(points, stroke) {
@@ -555,7 +557,7 @@ function routeMarkerScale(points, stroke) {
   // Preserve the marker's aspect ratio. Reserve 60% of the drawn approach
   // for the shaft and limit the full triangle to 24 × 16.8 SVG units.
   if (!lastLeg || lastLeg - 8 >= 25 * maxScale) return maxScale;
-  const last = roundedPathSegments(points, ARCHITECTURE_CORNER_RADIUS).findLast(({ start, end }) =>
+  const last = roundedPathSegments(points, ARCHITECTURE.cornerRadius).findLast(({ start, end }) =>
     start[0] !== end[0] || start[1] !== end[1]);
   return Math.min(maxScale, Math.hypot(last.end[0] - last.start[0], last.end[1] - last.start[1]) / 25);
 }
@@ -716,7 +718,7 @@ function labelProblems({ routes, labels, titles, viewBox, boxes, protectedEndpoi
   };
   const byIndex = new Map(routes.map(route => [route.relationIndex, route]));
   const drawn = drawnOwnership && new Map(routes.map(route => [
-    route.relationIndex, prepareCrossingPath(roundedPathSegments(route.points, ARCHITECTURE_CORNER_RADIUS)),
+    route.relationIndex, prepareCrossingPath(roundedPathSegments(route.points, ARCHITECTURE.cornerRadius)),
   ]));
   const canvas = { x: 0, y: 0, width: viewBox[0], height: viewBox[1] };
   for (const [index, label] of labels.entries()) {
@@ -1045,7 +1047,7 @@ function finishAutomaticLabels(scene, repairFixedCanvas = false, { canMove, side
   const arrowheads = scene.arrowheads.length ? scene.arrowheads : routeArrowheads(scene.routes);
   const frameOutlines = repairFixedCanvas ? forRouting(scene.titles.boundaries).map(frameOutline) : [];
   const strokes = scene.routes.map(({ points, relation, relationIndex }) => {
-    const path = prepareCrossingPath(roundedPathSegments(points, ARCHITECTURE_CORNER_RADIUS));
+    const path = prepareCrossingPath(roundedPathSegments(points, ARCHITECTURE.cornerRadius));
     return { path, relationIndex, corners: { ...path, segments: path.segments.filter(segment => segment.control) },
       halfWidth: routeStrokeWidth(relation) / 2 };
   });
@@ -1218,7 +1220,7 @@ function repairFixedCanvasLabels(scene) {
         canMove: rect => rect.relation === label.relation, sideOnly: true, requiresSlot,
       } : undefined);
       const placed = candidate.labels[index];
-      const path = prepareCrossingPath(roundedPathSegments(next.points, ARCHITECTURE_CORNER_RADIUS));
+      const path = prepareCrossingPath(roundedPathSegments(next.points, ARCHITECTURE.cornerRadius));
       const halfWidth = routeStrokeWidth(label.relation) / 2;
       if (placed === label || (requiresSlot && !requiresSlot(placed)) || maskCoversArrowhead(placed, ownMarker(candidate, placed))
           || candidate.labels.some(rect => (rect !== placed || blocked || !shorter)
@@ -1262,7 +1264,7 @@ function simplifyFinishedComposition(initial, sceneRouter = router) {
       ? { ...route, ...updates.get(route.relation).routed } : route);
     const changedRoutes = routes.filter(route => updates.has(route.relation));
     const strokes = changedRoutes.map(({ points, relation }) => ({
-      path: prepareCrossingPath(roundedPathSegments(points, ARCHITECTURE_CORNER_RADIUS)), halfWidth: routeStrokeWidth(relation) / 2,
+      path: prepareCrossingPath(roundedPathSegments(points, ARCHITECTURE.cornerRadius)), halfWidth: routeStrokeWidth(relation) / 2,
     }));
     const coversStroke = rect => strokes.some(({ path, halfWidth }) => drawnPathRectClearance(path, rect, halfWidth) < halfWidth);
     const arrowheads = routeArrowheads(routes);
@@ -1408,7 +1410,7 @@ function drawnLabelProblems(scene) {
   const problems = labelProblems({ ...scene, arrowheads: routeArrowheads(scene.routes) }, automaticLabelOwnershipMargin);
   const outlines = forRouting(scene.titles.boundaries).map(frameOutline);
   for (const { points, relation, relationIndex } of scene.routes) {
-    const path = prepareCrossingPath(roundedPathSegments(points, ARCHITECTURE_CORNER_RADIUS));
+    const path = prepareCrossingPath(roundedPathSegments(points, ARCHITECTURE.cornerRadius));
     const halfWidth = routeStrokeWidth(relation) / 2;
     for (const label of scene.labels) {
       const clearance = drawnPathRectClearance(path, label, halfWidth);
@@ -1983,7 +1985,7 @@ function validateArchitecture({
     ...boundary,
     id: boundary.id || index,
     kind: boundary.kind || 'boundary',
-    radius: 8,
+    radius: ARCHITECTURE.frameRadius(boundary.kind),
   }));
   const problems = [];
   const diagnostics = [];
@@ -2398,7 +2400,7 @@ function validateArchitecture({
     relationCollection: 'connections',
     profile: arch.meta?.quality_profile,
     includeSharedEndpoints: () => true,
-    visiblePathFor: ({ points }) => prepareCrossingPath(roundedPathSegments(points, ARCHITECTURE_CORNER_RADIUS)),
+    visiblePathFor: ({ points }) => prepareCrossingPath(roundedPathSegments(points, ARCHITECTURE.cornerRadius)),
     visibleCrossingFor: (left, right) => visibleCrossings(left, right, 1)[0],
     // Automatic architecture routes render with an opaque crossover halo.
     // That makes a proper X visually unambiguous while explicit authored
@@ -2561,13 +2563,13 @@ function buildLayoutReport() {
 // ---- Rendering ---------------------------------------------------------------
 function renderBoundaryFrame(b, index) {
   const cls = b.kind === 'security-group' ? 'c-security-group' : 'c-region';
-  const rx = 8;
+  const rx = ARCHITECTURE.frameRadius(b.kind);
   return `        <rect data-graph-role="structural-frame" data-composition-frame-kind="${esc(b.kind || 'boundary')}" data-composition-frame-id="${index}" data-composition-frame-label="${esc(b.label)}"${changeFrameAttrs(changeReview, b)} x="${b.x}" y="${b.y}" width="${b.width}" height="${b.height}" rx="${rx}" class="${cls}" stroke-width="1"/>`;
 }
 
 function renderBoundaryLabel(b, index) {
   const labelCls = b.kind === 'security-group' ? 't-security' : 't-cloud';
-  const rx = 8;
+  const rx = ARCHITECTURE.frameRadius(b.kind);
   const badge = renderChangeBadge(b, frameChangeBadgePos(b.title, {
     maxRight: b.x + b.width - layout.boundaryLabelFrameInset,
     fallback: nodeChangeBadgePos(b, { rx }),
@@ -2750,12 +2752,13 @@ function renderComponent(c) {
     hasSub && centredTextBox(c.x + rows.sublabel.x, c.y + rows.sublabel.y, rows.sublabel.font, c.sublabel),
     rows.tag && centredTextBox(c.x + rows.tag.x, c.y + rows.tag.y, rows.tag.font, c.tag),
   ];
-  const badgePosition = nodeChangeBadgePos({ ...c, y: badgeY }, { rx: 5, rightInset: brand ? 26 : 0, avoid: badgeY === c.y ? textBoxes : null });
+  const badgePosition = nodeChangeBadgePos({ ...c, y: badgeY }, { rx: ARCHITECTURE.cardRadius, rightInset: brand ? 26 : 0, avoid: badgeY === c.y ? textBoxes : null });
   const changeBadge = renderChangeBadge(c, badgePosition);
   const badge = changeBadge ? `\n          ${changeBadge}` : '';
   return wrapSingleChildAnchor(`        <g ${focusNodeAttrs(c.id, c.label, passport, arch.meta.locale)}${changeNodeAttrs(changeReview, c)}>
-          <rect x="${c.x}" y="${c.y}" width="${c.width}" height="${c.height}" rx="5" class="c-mask"/>
-          <rect x="${c.x}" y="${c.y}" width="${c.width}" height="${c.height}" rx="5" class="${fill}"${animateAttr(arch.meta, 'node', componentSteps.get(c.id))} stroke-width="1.5"/>
+          ${focusNodeTitle(c.label, passport)}
+          <rect x="${c.x}" y="${c.y}" width="${c.width}" height="${c.height}" rx="${ARCHITECTURE.cardRadius}" class="c-mask"/>
+          <rect x="${c.x}" y="${c.y}" width="${c.width}" height="${c.height}" rx="${ARCHITECTURE.cardRadius}" class="${fill}"${animateAttr(arch.meta, 'node', componentSteps.get(c.id))} stroke-width="1.5"/>
           ${renderSemanticSigil(c.type, { icon: c.icon, x: c.x + 6, y: c.y + 6 })}${brand ? `\n          ${brand}` : ''}
           <text data-node-label=""${hasSub && !compact ? ' data-detail-anchor=""' : ''} x="${c.x + rows.title.x}" y="${c.y + rows.title.y}" class="t-primary" font-size="${rows.title.font}" font-weight="600" text-anchor="middle">${esc(c.label)}</text>${sub}${tag}${mark}${badge}
         </g>`, drilldowns);
@@ -2810,7 +2813,7 @@ function renderSvg() {
   const readerPrimaryText = arch.meta?.viewBox ? '' : ' data-reader-primary-text="14"';
   return `      <svg viewBox="0 0 ${viewBox[0]} ${viewBox[1]}" ${svgRootAttrs(arch.meta)} ${NODE_CARD_ATTR}${readerFit}${readerMinimumText}${readerPrimaryText}>
 ${svgAccessibleText(arch.meta, 'architecture')}
-${renderDefinitions(markerDefinitions.join(''), { fixedArrowheads: true })}
+${renderDefinitions(markerDefinitions.join(''))}
 ${nodeCardStyle()}
 
         <!-- Background Grid -->

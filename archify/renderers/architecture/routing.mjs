@@ -30,6 +30,7 @@ import { textUnits } from '../shared/utils.mjs';
 import { reservedLabelRect } from '../shared/automatic-labels.mjs';
 import { changeEdgeLabelExtraWidth } from '../shared/change-marks.mjs';
 import { prepareCrossingPath, visibleCrossings } from '../shared/route-crossings.mjs';
+import { forkStyle } from '../shared/fork-style.mjs';
 
 function labelDistance(points, rect, limit) {
   let distance = Infinity;
@@ -164,8 +165,6 @@ export function* closeReciprocalLanes(points, otherPoints) {
   }
 }
 
-export const ARCHITECTURE_CORNER_RADIUS = 5;
-
 // Use the same architecture route preferences for rendering and placement checks.
 export function createArchitectureRouter(components, connections, {
   frames = [], fixedCanvas = false, automaticPlacement = false, acceptSimplification,
@@ -184,7 +183,7 @@ export function createArchitectureRouter(components, connections, {
     acceptSimplification,
     // Intrinsic canvases can use one outward stub without shrinking their text.
     readabilityBottomMargin: fixedCanvas ? 0 : 24,
-    cornerRadius: ARCHITECTURE_CORNER_RADIUS,
+    cornerRadius: forkStyle().architecture.cornerRadius,
     frames,
     labelRectFor: (conn, points, { routes, labels }) => (conn.label ? reservedLabelRect({
       label: { relation: conn, label: conn.label, ...connectionLabelBoxAt(conn, labelPoint(conn, points)) },

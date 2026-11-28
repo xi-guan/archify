@@ -46,6 +46,12 @@ test('Motion Governor preserves mode, ownership, continuous Live flow and real c
   // Old standalone static HTML still has an inert Governor. New renders default to motion.
   files.static = path.join(scratch, 'static.html');
   fs.writeFileSync(files.static, fs.readFileSync(files.architecture, 'utf8').replace(' data-animation="trace"', ''));
+  const forkEnv = { ...process.env };
+  delete forkEnv.ARCHIFY_FORK_STYLE;
+  files.forkArchitecture = path.join(scratch, 'fork-architecture.html');
+  execFileSync(process.execPath, [path.join(skillRoot, 'renderers/architecture/render-architecture.mjs'), path.join(scratch, 'architecture.json'), files.forkArchitecture], { env: forkEnv });
+  files.forkStatic = path.join(scratch, 'fork-static.html');
+  fs.writeFileSync(files.forkStatic, fs.readFileSync(files.forkArchitecture, 'utf8').replace(' data-animation="trace"', ''));
   const browser = new ChromeVisualBrowser(chrome);
   t.after(() => browser.close());
   await browser.sessionPromise;
@@ -406,7 +412,7 @@ test('Motion Governor preserves mode, ownership, continuous Live flow and real c
       stored:localStorage.getItem('archify-motion-speed')}; })()`;
     const hoverDuration = `(() => { Archify.intentTrace.show('auth');
       const d=document.querySelector('.intent-trace-flow').getAnimations()[0].effect.getTiming().duration; Archify.intentTrace.clear(); return d; })()`;
-    await load('architecture');
+    await load('forkArchitecture');
     await run(`Archify.motionGovernor.resume()`);
     const normal = await run(speed);
     assert.ok(normal, 'the toolbar carries a speed control');
@@ -424,14 +430,14 @@ test('Motion Governor preserves mode, ownership, continuous Live flow and real c
     assert.deepEqual(seen, ['Fast', 'Slow', 'Normal']);
     assert.equal((await run(speed)).stored, null, 'Normal leaves no stored preference');
     await run(`document.getElementById('btn-motion-speed').click()`);
-    await load('architecture', { preserveStorage: true });
+    await load('forkArchitecture', { preserveStorage: true });
     assert.deepEqual([(await run(speed)).label, (await run(speed)).stored], ['Fast', 'fast'], 'the choice survives a reload');
     await run(`localStorage.setItem('archify-motion-speed', 'warp')`);
-    await load('architecture', { preserveStorage: true });
+    await load('forkArchitecture', { preserveStorage: true });
     assert.equal((await run(speed)).label, 'Normal', 'an unknown stored value falls back to Normal');
-    await load('architecture', { reduced: true });
+    await load('forkArchitecture', { reduced: true });
     assert.equal((await run(speed)).disabled, true, 'reduced motion has no speed to choose');
-    await load('static');
+    await load('forkStatic');
     assert.equal((await run(speed)).hidden, true);
   });
 

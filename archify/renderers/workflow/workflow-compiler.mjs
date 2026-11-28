@@ -2,11 +2,13 @@ import { proposeWorkflowPlacement } from './workflow-placement-repair.mjs';
 import { createSpatialGrid } from '../shared/spatial-grid.mjs';
 import { shortestOrthogonalGridRoute } from '../shared/route-quality.mjs';
 import { esc, isClassicStyle, renderDefinitions, renderSemanticSigil, SOURCE_BADGE_FOOTPRINT, textUnits } from '../shared/utils.mjs';
+import { edgeWidth, forkStyle } from '../shared/fork-style.mjs';
 import { NODE_CARD_ATTR, nodeCardStyle } from '../shared/node-card-style.mjs';
 import {
   animateAttr,
   focusEdgeAttrs,
   focusNodeAttrs,
+  focusNodeTitle,
   renderDrilldownMark,
   resolveNodeDrilldowns,
   wrapSingleChildAnchor,
@@ -101,6 +103,7 @@ const READABLE_CANDIDATE_COST_PRIORITY = Object.freeze([
 const MAX_READABLE_LAYOUT_FEEDBACK_ROUNDS = 3;
 // read once at import: the layout constants below depend on it
 const CLASSIC_WORKFLOW_STYLE = isClassicStyle();
+const WORKFLOW = forkStyle().workflow;
 const GROUP_FRAME_TOP_INSET = 8;
 // equal top and bottom insets keep mid-lane nodes centered inside their group frame
 const GROUP_FRAME_BOTTOM_INSET = CLASSIC_WORKFLOW_STYLE ? 4 : 8;
@@ -186,7 +189,7 @@ function usesIndependentLaneMeasurement(workflow) {
 }
 
 function workflowEdgeStrokeWidth(edge) {
-  return edge.width || (edge.variant === 'emphasis' ? 1.3 : 1);
+  return edgeWidth(edge, WORKFLOW.edgeWidth);
 }
 
 function automaticStackGap(edge) {
@@ -1698,7 +1701,7 @@ function workflowCompositionFrames() {
   for (const [index, lane] of asArray(workflow.lanes).entries()) {
     const y = laneTop(lane.id);
     const height = laneHeight(index);
-    frames.push({ id: `lane-${index}`, label: lane.label, kind: 'lane', x: layout.laneX, y, width: layout.laneW, height, radius: 8 });
+    frames.push({ id: `lane-${index}`, label: lane.label, kind: 'lane', x: layout.laneX, y, width: layout.laneW, height, radius: WORKFLOW.laneRadius });
     if (lane.variant === 'exception') {
       frames.push({ id: `lane-${index}-exception`, label: `${lane.label} exception`, kind: 'exception-lane', x: layout.laneX + 6, y: y + 6, width: layout.laneW - 12, height: height - 12, radius: 8 });
     }
@@ -1716,7 +1719,7 @@ function workflowCompositionFrames() {
         ? laneHeight(group.lane) - layout.laneTitleH - (layout.laneFootH || 0)
           - GROUP_FRAME_TOP_INSET - GROUP_FRAME_BOTTOM_INSET
         : layout.laneH - layout.laneTitleH - 16,
-      radius: 8,
+      radius: WORKFLOW.groupRadius,
     });
   }
   return frames;
@@ -5625,9 +5628,9 @@ function renderLane(lane, index) {
   const laneRect = { x: layout.laneX, y, width: renderedLaneWidth, height };
   const badge = renderChangeBadge(lane, frameChangeBadgePos(
     frameTitleBox(layout.laneX + title.x, y + title.baseline, title.fontSize, `${prefix} / ${lane.label}`),
-    { maxRight: laneRect.x + laneRect.width - 8, fallback: nodeChangeBadgePos(laneRect, { rx: 8 }) },
+    { maxRight: laneRect.x + laneRect.width - 8, fallback: nodeChangeBadgePos(laneRect, { rx: WORKFLOW.laneRadius }) },
   ));
-  return `        <rect data-graph-role="structural-frame" data-composition-frame-kind="lane" data-composition-frame-id="lane-${index}"${changeAttrs} x="${layout.laneX}" y="${y}" width="${renderedLaneWidth}" height="${height}" rx="8" class="c-lane" stroke-width="1"/>${exception}
+  return `        <rect data-graph-role="structural-frame" data-composition-frame-kind="lane" data-composition-frame-id="lane-${index}"${changeAttrs} x="${layout.laneX}" y="${y}" width="${renderedLaneWidth}" height="${height}" rx="${WORKFLOW.laneRadius}" class="c-lane" stroke-width="1"/>${exception}
         <text${changeAttrs} x="${layout.laneX + title.x}" y="${y + title.baseline}" class="${labelClass}" font-size="${title.fontSize}" font-weight="600">${prefix} / ${esc(lane.label)}</text>${badge ? `\n        ${badge}` : ''}`;
 }
 
@@ -5658,9 +5661,9 @@ function renderGroup(group, index) {
   const changeAttrs = changeFrameAttrs(changeReview, groupFrame(workflow, group));
   const badge = renderChangeBadge(group, frameChangeBadgePos(
     frameTitleBox(span.x + 10, labelY, 7, group.label),
-    { maxRight: span.x + span.width - 6, fallback: nodeChangeBadgePos({ x: span.x, y, width: span.width, height }, { rx: 8 }) },
+    { maxRight: span.x + span.width - 6, fallback: nodeChangeBadgePos({ x: span.x, y, width: span.width, height }, { rx: WORKFLOW.groupRadius }) },
   ));
-  return `        <rect data-graph-role="structural-frame" data-composition-frame-kind="group" data-composition-frame-id="group-${index}"${changeAttrs} x="${span.x}" y="${y}" width="${span.width}" height="${height}" rx="8" class="${cls}" stroke-width="1"/>
+  return `        <rect data-graph-role="structural-frame" data-composition-frame-kind="group" data-composition-frame-id="group-${index}"${changeAttrs} x="${span.x}" y="${y}" width="${span.width}" height="${height}" rx="${WORKFLOW.groupRadius}" class="${cls}" stroke-width="1"/>
         <text${changeAttrs} x="${span.x + 10}" y="${labelY}" class="${textClass}" font-size="7" font-weight="600">${esc(group.label)}</text>${badge ? `\n        ${badge}` : ''}`;
 }
 
@@ -5745,11 +5748,12 @@ function renderNode(node) {
     hasSub && centredTextBox(node.cx, node.y + labelLayout.ys[1], sublabelFontSize, node.sublabel),
     node.tag && centredTextBox(node.cx, node.y + labelLayout.ys[hasSub ? 2 : 1], tagFontSize, node.tag),
   ];
-  const changeBadge = renderChangeBadge(node, nodeChangeBadgePos(node, { rx: 5, rightInset: brand ? 26 : 0, avoid: textBoxes }));
+  const changeBadge = renderChangeBadge(node, nodeChangeBadgePos(node, { rx: WORKFLOW.cardRadius, rightInset: brand ? 26 : 0, avoid: textBoxes }));
   const badge = changeBadge ? `\n          ${changeBadge}` : '';
   return wrapSingleChildAnchor(`        <g ${focusNodeAttrs(node.id, node.label, passport, workflow.meta.locale)}${changeNodeAttrs(changeReview, node)}>
-          <rect x="${node.x}" y="${node.y}" width="${node.width}" height="${node.height}" rx="5" class="c-mask"/>
-          <rect x="${node.x}" y="${node.y}" width="${node.width}" height="${node.height}" rx="5" class="${fill}"${animateAttr(workflow.meta, 'node', nodeStep(node))} stroke-width="1.5"/>
+          ${focusNodeTitle(node.label, passport)}
+          <rect x="${node.x}" y="${node.y}" width="${node.width}" height="${node.height}" rx="${WORKFLOW.cardRadius}" class="c-mask"/>
+          <rect x="${node.x}" y="${node.y}" width="${node.width}" height="${node.height}" rx="${WORKFLOW.cardRadius}" class="${fill}"${animateAttr(workflow.meta, 'node', nodeStep(node))} stroke-width="1.5"/>
           ${renderSemanticSigil(node.type, { icon: node.icon, x: node.x + 6, y: node.y + labelLayout.sigilY, size: labelLayout.sigilSize })}${brand ? `\n          ${brand}` : ''}
           <text data-node-label=""${hasSub ? ' data-detail-anchor=""' : ''} x="${node.x + labelLayout.x}" y="${node.y + labelLayout.ys[0]}" class="t-primary" font-size="${labelFontSize}" font-weight="600" text-anchor="middle">${esc(node.label)}</text>${sub}${tag}${mark}${badge}
         </g>`, drilldowns);
@@ -5786,7 +5790,7 @@ function renderTidyNode(node, fill, hasSub) {
 // Rounded corners must leave every visible straight segment above the
 // artifact check's 8px floor, including short arrow attachment stubs.
 function roundedWorkflowPath(points) {
-  let radius = 5;
+  let radius = WORKFLOW.cornerRadius;
   for (let index = 1; index < points.length; index += 1) {
     const length = Math.hypot(points[index][0] - points[index - 1][0], points[index][1] - points[index - 1][1]);
     const corners = (index > 1 ? 1 : 0) + (index < points.length - 1 ? 1 : 0);
@@ -5844,7 +5848,7 @@ function renderSvg() {
   const contract = workflow.schema_version === 2 ? ' data-layout-contract="readable-v2"' : '';
   return `      <svg viewBox="0 0 ${viewBox[0]} ${viewBox[1]}"${readerFit}${contract} ${svgRootAttrs(workflow.meta, resolvedQualityProfile)} ${NODE_CARD_ATTR}>
 ${svgAccessibleText(workflow.meta, 'workflow')}
-${renderDefinitions(changeMarkerDefinitions(changeReview), { fixedArrowheads: true })}
+${renderDefinitions(changeMarkerDefinitions(changeReview))}
 ${nodeCardStyle()}
 
         <!-- Background Grid -->

@@ -5,6 +5,7 @@ import {
   animateAttr,
   focusEdgeAttrs,
   focusNodeAttrs,
+  focusNodeTitle,
   loadDiagram,
   svgAccessibleText,
   svgRootAttrs,
@@ -519,6 +520,7 @@ function renderNode(node) {
   const socket = node.isRoot ? '' : `<circle cx="${sx}" cy="${sy}" r="2.6" class="tree-socket" stroke-width="1.4"/>`;
   const changeBadge = renderChangeBadge(node, nodeChangeBadgePos(node, { rx: 10, rightInset: node.evidenceHeader ? 30 : 0 }));
   return `        <g ${focusNodeAttrs(node.id, node.label, passport, locale)}${changeNodeAttrs(changeReview, node)} data-tree-depth="${node.depth}"${treeAttrs(node.id)} class="${hueClass(node.id)}">
+          ${focusNodeTitle(node.label, passport)}
           ${stack}
           <rect x="${node.x}" y="${node.y}" width="${node.width}" height="${node.height}" rx="10" class="c-mask"/>
           <rect x="${node.x}" y="${node.y}" width="${node.width}" height="${node.height}" rx="10" class="c-${tone} ${role}"${animateAttr(tree.meta, 'node', node.depth)} stroke-width="${node.isRoot ? 0 : leaf ? 1 : 1.2}"/>
