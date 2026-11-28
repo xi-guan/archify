@@ -41,6 +41,11 @@ setup:
 test:
     @pnpm run test:full
 
+# restart the local diagram portal (127.0.0.1:4747) after its server code changes
+restart:
+    launchctl kickstart -k "gui/$(id -u)/local.archify-portal"
+    @echo "✓ portal restarted"
+
 # move the installed skill into the archive
 _archive:
     #!/usr/bin/env bash
