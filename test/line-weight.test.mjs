@@ -62,8 +62,8 @@ function assertLineHierarchy(html) {
   assert.deepEqual(widths['a-default'], ['1']);
   assert.deepEqual(nodeRadii(html), ['5']);
   assert.deepEqual(frameRadii(html), ['8']);
-  assert.ok(html.includes('svg[data-node-ui] .c-lane[data-composition-frame-kind="lane"] { rx: 3px; stroke: none;'), 'lanes are borderless and square');
-  assert.ok(html.includes('svg[data-node-ui] [data-composition-frame-kind="exception-lane"] { fill: none; stroke: none; }'), 'exception lane has no inner frame');
+  assert.ok(html.includes('svg[data-node-ui] .c-lane[data-composition-frame-kind=lane] { rx: 3px; stroke: none;'), 'lanes are borderless and square');
+  assert.ok(html.includes('svg[data-node-ui] [data-composition-frame-kind=exception-lane] { fill: none; stroke: none; }'), 'exception lane has no inner frame');
   assert.equal(largestBendRadius(html), 5);
 }
 
