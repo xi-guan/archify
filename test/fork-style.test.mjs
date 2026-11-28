@@ -423,6 +423,60 @@ test('no diagram type puts a native title tooltip in the svg; names stay in aria
   }
 });
 
+test('sequence returns use a shorter dash than async messages, so the two legend entries differ', () => {
+  const source = { ...example('cache-miss-request.sequence.json'), meta: { ...example('cache-miss-request.sequence.json').meta, output: 'diagram.html' } };
+  const html = render(source, process.env, 'sequence');
+  const dash = (selector) => html.match(new RegExp(`${selector} \\{[^}]*stroke-dasharray: ([^;]+);`))?.[1];
+  const returns = dash('> path\\.a-default\\[stroke-dasharray\\]');
+  const async = dash('\\.diagram-container svg :is\\(path, line, polyline\\)\\.a-dashed  ');
+  assert.ok(returns && async, JSON.stringify({ returns, async }));
+  assert.notEqual(returns, async);
+});
+
+test('the lifecycle start arrow is an open chevron like every other arrowhead; classic keeps the filled triangle', () => {
+  const source = { ...example('agent-run.lifecycle.json'), meta: { ...example('agent-run.lifecycle.json').meta, output: 'diagram.html' } };
+  const marker = (html) => html.match(/<g aria-hidden="true" data-lifecycle-initial-marker="">([\s\S]*?)<\/g>/)[1];
+  const fork = marker(render(source, process.env, 'lifecycle'));
+  assert.match(fork, /<polygon points="[^"]+"/);
+  assert.equal(fork.match(/<polygon points="([^"]+)"/)[1].split(', ').length, 6);
+  assert.doesNotMatch(fork, / Z"/);
+  assert.match(marker(render(source, classic, 'lifecycle')), /L [\d.]+ [\d.]+ Z" style="fill: var\(--arrow-emphasis\)"/);
+});
+
+test('v1 group titles sit on the frame edge above the lines and clear of every line crossing that edge', () => {
+  const source = { ...example('incident-response.workflow.json'), meta: { ...example('incident-response.workflow.json').meta, output: 'diagram.html' } };
+  const svg = render(source).match(/<svg\b[\s\S]*?<\/svg>/g).reduce((a, b) => (b.length > a.length ? b : a));
+  const afterLabels = svg.slice(svg.indexOf('<!-- Edge labels -->'));
+  const titles = [...afterLabels.matchAll(/<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)" rx="3" class="c-mask"\/>\s*<text[^>]*font-size="7"[^>]*>([^<]+)<\/text>/g)]
+    .map(([, x, y, width, height, label]) => ({ x: Number(x), y: Number(y), width: Number(width), height: Number(height), label }));
+  assert.deepEqual(titles.map((title) => title.label), ['Incident command', 'If impact persists']);
+  const lines = [...svg.matchAll(/data-composition-points="([^"]+)"/g)].map(([, value]) => value.split(';').map((point) => point.split(',').map(Number)));
+  for (const title of titles) {
+    for (const points of lines) {
+      for (let index = 1; index < points.length; index += 1) {
+        const [start, end] = [points[index - 1], points[index]];
+        if (Math.abs(start[0] - end[0]) > 0.01) continue;
+        const crosses = start[0] > title.x && start[0] < title.x + title.width
+          && Math.min(start[1], end[1]) < title.y + title.height && Math.max(start[1], end[1]) > title.y;
+        assert.equal(crosses, false, `${title.label} is crossed at x=${start[0]}`);
+      }
+    }
+  }
+});
+
+test('a bottom-channel dataflow line leaves and enters through the bottom of its cards, not along their borders', () => {
+  const html = render(example('event-stream.dataflow.json'), process.env, 'dataflow');
+  const points = html.match(/data-edge-from="enrich" data-edge-to="dlq"[^>]*data-composition-points="([^"]+)"/)[1]
+    .split(';').map((point) => point.split(',').map(Number));
+  const card = (id) => {
+    const [, x, y, width, height] = html.match(new RegExp(`data-node-id="${id}"[^>]*>\\s*<rect x="([\\d.]+)" y="([\\d.]+)" width="([\\d.]+)" height="([\\d.]+)"`)).map(Number);
+    return { x, y, width, height };
+  };
+  const [enrich, dlq] = [card('enrich'), card('dlq')];
+  assert.deepEqual(points[0], [enrich.x + enrich.width / 2, enrich.y + enrich.height]);
+  assert.deepEqual(points.at(-1), [dlq.x + dlq.width / 2, dlq.y + dlq.height]);
+});
+
 test('a title that reaches the corner icon stays centred instead of shifting sideways', async () => {
   const { nodeLabelLayout } = await import('../archify/renderers/shared/text-fit.mjs');
   const rows = [{ text: 'tele-analytics', font: 10, y: 21 }, { text: '最新值和日汇总', font: 7, y: 37 }, { text: 'ClickHouse', font: 7, y: 47 }];
