@@ -16,19 +16,17 @@ import {
 import { relationshipLegendObstacles, renderLegend as renderResolvedLegend } from '../shared/legend.mjs';
 import { NODE_CARD_ATTR, nodeCardStyle } from '../shared/node-card-style.mjs';
 import { fittedNodeFontSize, nodeLabelLayout } from '../shared/text-fit.mjs';
-import { esc, renderDefinitions, renderSemanticSigil } from '../shared/utils.mjs';
+import { esc, renderDefinitions, renderSemanticSigil, SOURCE_BADGE_FOOTPRINT, textUnits } from '../shared/utils.mjs';
 import {
-  EDGE_LABEL_ASCENT, EDGE_LABEL_HEIGHT, GROUP_FRAME_BOTTOM_INSET,
-  GROUP_FRAME_TOP_INSET, GROUP_LABEL_BASELINE_OFFSET, groupFrame, hasVerticalStack, laneFrame,
-  workflowEdgeStrokeWidth, workflowLabelWidth,
+  CLASSIC_WORKFLOW_STYLE, EDGE_LABEL_ASCENT, EDGE_LABEL_FONT, EDGE_LABEL_HEIGHT, GROUP_FRAME_BOTTOM_INSET,
+  GROUP_FRAME_TOP_INSET, GROUP_LABEL_BASELINE_OFFSET, TIDY_CARD, WORKFLOW, groupFrame, hasVerticalStack, laneFrame,
+  laneTitle, tidySublabelFits, tidySublabelLines, workflowEdgeStrokeWidth, workflowLabelWidth,
 } from './workflow-layout.mjs';
-
-const WIDTH_FIRST_STACK_HEIGHT_THRESHOLD_PX = 104;
 
 // Rounded corners must leave every visible straight segment above the
 // artifact check's 8px floor, including short arrow attachment stubs.
 export function workflowCornerRadius(points) {
-  let radius = 8;
+  let radius = WORKFLOW.cornerRadius;
   for (let index = 1; index < points.length; index += 1) {
     const length = Math.hypot(points[index][0] - points[index - 1][0], points[index][1] - points[index - 1][1]);
     const corners = (index > 1 ? 1 : 0) + (index < points.length - 1 ? 1 : 0);
@@ -46,7 +44,7 @@ export function groupCaptionAdvisories(scene) {
   const nodeIndexes = new Map(qualityResolvedWorkflow.nodes.map(({ id }, index) => [id, index]));
   return groups.flatMap((group, index) => {
     const frameY = laneTop(group.lane) + layout.laneTitleH + GROUP_FRAME_TOP_INSET;
-    const baseline = frameY + (workflow.schema_version === 2 ? GROUP_LABEL_BASELINE_OFFSET : 14);
+    const baseline = frameY + (workflow.schema_version === 2 || !CLASSIC_WORKFLOW_STYLE ? GROUP_LABEL_BASELINE_OFFSET : 14);
     const caption = groupCaptionBox(group, groupSpan(group), baseline);
     const obscuringNodes = [];
     // Node cards are painted after group captions.
@@ -86,14 +84,15 @@ export function renderWorkflowSvg(scene, router, readableSublabelMinimum) {
       : '';
     const labelClass = lane.variant === 'exception' ? 't-security' : 't-muted';
     const prefix = lane.variant === 'exception' ? 'EX' : String(index + 1).padStart(2, '0');
+    const title = laneTitle(workflow);
     const changeAttrs = changeFrameAttrs(changeReview, laneFrame(workflow, lane));
     const laneRect = { x: layout.laneX, y, width: renderedLaneWidth, height };
     const badge = renderChangeBadge(lane, frameChangeBadgePos(
-      frameTitleBox(layout.laneX + 14, y + 22, 10, `${prefix} / ${lane.label}`),
-      { maxRight: laneRect.x + laneRect.width - 8, fallback: nodeChangeBadgePos(laneRect, { rx: 10 }) },
+      frameTitleBox(layout.laneX + title.x, y + title.baseline, title.fontSize, `${prefix} / ${lane.label}`),
+      { maxRight: laneRect.x + laneRect.width - 8, fallback: nodeChangeBadgePos(laneRect, { rx: WORKFLOW.laneRadius }) },
     ));
-    return `        <rect data-graph-role="structural-frame" data-composition-frame-kind="lane" data-composition-frame-id="lane-${index}"${changeAttrs} x="${layout.laneX}" y="${y}" width="${renderedLaneWidth}" height="${height}" rx="10" class="c-lane" stroke-width="1"/>${exception}
-        <text${changeAttrs} x="${layout.laneX + 14}" y="${y + 22}" class="${labelClass}" font-size="10" font-weight="600">${prefix} / ${esc(lane.label)}</text>${badge ? `\n        ${badge}` : ''}`;
+    return `        <rect data-graph-role="structural-frame" data-composition-frame-kind="lane" data-composition-frame-id="lane-${index}"${changeAttrs} x="${layout.laneX}" y="${y}" width="${renderedLaneWidth}" height="${height}" rx="${WORKFLOW.laneRadius}" class="c-lane" stroke-width="1"/>${exception}
+        <text${changeAttrs} x="${layout.laneX + title.x}" y="${y + title.baseline}" class="${labelClass}" font-size="${title.fontSize}" font-weight="600">${prefix} / ${esc(lane.label)}</text>${badge ? `\n        ${badge}` : ''}`;
   }
 
   function renderPhase(phase) {
@@ -114,26 +113,55 @@ export function renderWorkflowSvg(scene, router, readableSublabelMinimum) {
     const span = groupSpan(group);
     const y = laneTop(group.lane) + layout.laneTitleH + GROUP_FRAME_TOP_INSET;
     const height = workflow.schema_version === 2
-      ? laneHeight(group.lane) - layout.laneTitleH
+      ? laneHeight(group.lane) - layout.laneTitleH - (layout.laneFootH || 0)
         - GROUP_FRAME_TOP_INSET - GROUP_FRAME_BOTTOM_INSET
       : layout.laneH - layout.laneTitleH - 16;
     const cls = group.variant === 'security' ? 'c-security-group' : 'c-lane';
     const textClass = variantAccent(group.variant);
-    const labelY = workflow.schema_version === 2 ? y + GROUP_LABEL_BASELINE_OFFSET : y + 14;
-    const { x: labelX } = groupCaptionBox(group, span, labelY);
+    const labelY = workflow.schema_version === 2 || !CLASSIC_WORKFLOW_STYLE ? y + GROUP_LABEL_BASELINE_OFFSET : y + 14;
+    const labelX = groupTitleX(group, labelY);
     const changeAttrs = changeFrameAttrs(changeReview, groupFrame(workflow, group));
     const badge = renderChangeBadge(group, frameChangeBadgePos(
       frameTitleBox(labelX, labelY, 7, group.label),
-      { maxRight: span.x + span.width - 6, fallback: nodeChangeBadgePos({ x: span.x, y, width: span.width, height }, { rx: 9 }) },
+      { maxRight: span.x + span.width - 6, fallback: nodeChangeBadgePos({ x: span.x, y, width: span.width, height }, { rx: WORKFLOW.groupRadius }) },
     ));
-    return `        <rect data-graph-role="structural-frame" data-composition-frame-kind="group" data-composition-frame-id="group-${index}"${changeAttrs} x="${span.x}" y="${y}" width="${span.width}" height="${height}" rx="9" class="${cls}" stroke-width="1"/>
-        <text${changeAttrs} x="${labelX}" y="${labelY}" class="${textClass}" font-size="7" font-weight="600">${esc(group.label)}</text>${badge ? `\n        ${badge}` : ''}`;
+    const title = `<text${changeAttrs} x="${labelX}" y="${labelY}" class="${textClass}" font-size="7" font-weight="600">${esc(group.label)}</text>`;
+    return `        <rect data-graph-role="structural-frame" data-composition-frame-kind="group" data-composition-frame-id="group-${index}"${changeAttrs} x="${span.x}" y="${y}" width="${span.width}" height="${height}" rx="${WORKFLOW.groupRadius}" class="${cls}" stroke-width="1"/>${CLASSIC_WORKFLOW_STYLE ? `
+        ${title}` : ''}${badge ? `\n        ${badge}` : ''}`;
+  }
+
+  function groupTitleX(group, labelY) {
+    const span = groupSpan(group);
+    const { x } = groupCaptionBox(group, span, labelY);
+    if (CLASSIC_WORKFLOW_STYLE) return x;
+    const box = frameTitleBox(x, labelY, 7, group.label);
+    const crossings = workflow.edges.map((edge) => pathFor(edge))
+      .flatMap(({ points }) => points.slice(1).map((end, index) => [points[index], end]))
+      .filter(([start, end]) => Math.abs(start[0] - end[0]) < 0.01
+        && Math.min(start[1], end[1]) < box.y + box.height + 3 && Math.max(start[1], end[1]) > box.y - 3)
+      .map(([start]) => start[0])
+      .sort((a, b) => a - b);
+    let left = x;
+    for (const crossing of crossings) {
+      if (crossing > left - 6 && crossing < left + box.width + 6) left = crossing + 8;
+    }
+    return left + box.width <= span.x + span.width - 6 ? left : x;
+  }
+
+  function renderGroupTitle(group) {
+    const labelY = laneTop(group.lane) + layout.laneTitleH + GROUP_FRAME_TOP_INSET + GROUP_LABEL_BASELINE_OFFSET;
+    const x = groupTitleX(group, labelY);
+    const box = frameTitleBox(x, labelY, 7, group.label);
+    const changeAttrs = changeFrameAttrs(changeReview, groupFrame(workflow, group));
+    return `        <rect x="${box.x - 3}" y="${box.y}" width="${box.width + 6}" height="${box.height}" rx="3" class="c-mask"/>
+        <text${changeAttrs} x="${x}" y="${labelY}" class="${variantAccent(group.variant)}" font-size="7" font-weight="600">${esc(group.label)}</text>`;
   }
 
   function renderNode(node) {
     const fill = componentFill[node.type] || 'c-external';
     const accent = componentText[node.type] || 't-muted';
     const hasSub = node.sublabel != null && node.sublabel !== '';
+    if (workflow.schema_version === 2 && !CLASSIC_WORKFLOW_STYLE) return renderTidyNode(node, fill, hasSub);
     const labelFontSize = fittedNodeFontSize(node.label, brandLabelFitWidth(node, node.width), nodeTextFit.labelPreferred, nodeTextFit.labelMinimum);
     const sublabelMinimum = Math.min(nodeTextFit.sublabelPreferred, readableSublabelMinimum());
     const sublabelFontSize = fittedNodeFontSize(node.sublabel, node.width, nodeTextFit.sublabelPreferred, sublabelMinimum);
@@ -159,15 +187,43 @@ export function renderWorkflowSvg(scene, router, readableSublabelMinimum) {
       hasSub && centredTextBox(node.cx, node.y + labelLayout.ys[1], sublabelFontSize, node.sublabel),
       node.tag && centredTextBox(node.cx, node.y + labelLayout.ys[hasSub ? 2 : 1], tagFontSize, node.tag),
     ];
-    const changeBadge = renderChangeBadge(node, nodeChangeBadgePos(node, { rx: 8, rightInset: brand ? 26 : 0, avoid: textBoxes }));
+    const changeBadge = renderChangeBadge(node, nodeChangeBadgePos(node, { rx: WORKFLOW.cardRadius, rightInset: brand ? 26 : 0, avoid: textBoxes }));
     const badge = changeBadge ? `\n          ${changeBadge}` : '';
     return wrapSingleChildAnchor(`        <g ${focusNodeAttrs(node.id, node.label, passport, workflow.meta.locale)}${changeNodeAttrs(changeReview, node)}>
           ${focusNodeTitle(node.label, passport)}
-          <rect x="${node.x}" y="${node.y}" width="${node.width}" height="${node.height}" rx="8" class="c-mask"/>
-          <rect x="${node.x}" y="${node.y}" width="${node.width}" height="${node.height}" rx="8" class="${fill}"${animateAttr(workflow.meta, 'node', nodeStep(node))} stroke-width="1.5"/>
+          <rect x="${node.x}" y="${node.y}" width="${node.width}" height="${node.height}" rx="${WORKFLOW.cardRadius}" class="c-mask"/>
+          <rect x="${node.x}" y="${node.y}" width="${node.width}" height="${node.height}" rx="${WORKFLOW.cardRadius}" class="${fill}"${animateAttr(workflow.meta, 'node', nodeStep(node))} stroke-width="1.5"/>
           ${renderSemanticSigil(node.type, { icon: node.icon, x: node.x + 6, y: node.y + labelLayout.sigilY, size: labelLayout.sigilSize })}${brand ? `\n          ${brand}` : ''}
           <text data-node-label=""${hasSub ? ' data-detail-anchor=""' : ''} x="${node.x + labelLayout.x}" y="${node.y + labelLayout.ys[0]}" class="t-primary" font-size="${labelFontSize}" font-weight="600" text-anchor="middle">${esc(node.label)}</text>${sub}${tag}${mark}${badge}
         </g>`, drilldowns);
+  }
+
+  // every card puts its title on the same row, so a lane reads as one line of titles; text only shrinks when an authored width forces it
+  function renderTidyNode(node, fill, hasSub) {
+    const brand = renderBrandMark(node, { x: node.x + node.width - 22, y: node.y + 6 });
+    const source = Boolean(sourceEvidence?.nodes?.[node.id]?.length);
+    const x = node.x + TIDY_CARD.textX;
+    const titleRoom = node.width - TIDY_CARD.textX - (brand ? 26 : TIDY_CARD.padRight) - (source ? SOURCE_BADGE_FOOTPRINT : 0);
+    const fitted = (text, room, preferred, minimum) => Math.max(minimum,
+      Math.min(preferred, Math.floor(room / (Math.max(1, textUnits(text)) * 0.6) * 10) / 10));
+    const labelFontSize = fitted(node.label, titleRoom, TIDY_CARD.title, TIDY_CARD.titleMinimum);
+    const subRoom = node.width - TIDY_CARD.textX - TIDY_CARD.padRight;
+    let sub = '';
+    if (hasSub && tidySublabelFits(node.sublabel, subRoom)) {
+      const lines = tidySublabelLines(node.sublabel, subRoom);
+      // the trailing space keeps textContent readable when the two lines are joined
+      sub = `\n          <text data-detail="context" x="${x}" y="${node.y + TIDY_CARD.subY}" class="t-muted" font-size="${TIDY_CARD.sub}">${lines.map((line, index) => `<tspan x="${x}" y="${node.y + TIDY_CARD.subY + index * TIDY_CARD.subLine}">${esc(line)}${index < lines.length - 1 ? ' ' : ''}</tspan>`).join('')}</text>`;
+    } else if (hasSub) {
+      const size = fitted(node.sublabel, subRoom, TIDY_CARD.sub, Math.min(TIDY_CARD.sub, readableSublabelMinimum()));
+      sub = `\n          <text data-detail="context" x="${x}" y="${node.y + TIDY_CARD.subY}" class="t-muted" font-size="${size}">${esc(node.sublabel)}</text>`;
+    }
+    const passport = { kind: node.type, sublabel: node.sublabel, tag: node.tag, context: nodeContext(node), ...brandMetadataFor(node) };
+    return `        <g ${focusNodeAttrs(node.id, node.label, passport, workflow.meta.locale)}>
+          <rect x="${node.x}" y="${node.y}" width="${node.width}" height="${node.height}" rx="5" class="c-mask"/>
+          <rect x="${node.x}" y="${node.y}" width="${node.width}" height="${node.height}" rx="5" class="${fill}"${animateAttr(workflow.meta, 'node', nodeStep(node))} stroke-width="1.5"/>
+          ${renderSemanticSigil(node.type, { icon: node.icon, x: node.x + TIDY_CARD.iconX, y: node.y + TIDY_CARD.iconY })}${brand ? `\n          ${brand}` : ''}
+          <text data-node-label="" x="${x}" y="${node.y + TIDY_CARD.titleY}" class="t-primary" font-size="${labelFontSize}" font-weight="600">${esc(node.label)}</text>${sub}
+        </g>`;
   }
 
   function renderEdgePath(edge, index) {
@@ -186,7 +242,7 @@ export function renderWorkflowSvg(scene, router, readableSublabelMinimum) {
     const labelW = workflowLabelWidth(edge.label, edge);
     return `        <g data-detail="context" ${focusEdgeAttrs(edge.from, edge.to, edge.label, index, edge.id)}${changeEdgeAttrs(changeReview, edge)}>
           <rect x="${lx - labelW / 2}" y="${ly - EDGE_LABEL_ASCENT}" width="${labelW}" height="${EDGE_LABEL_HEIGHT}" rx="3" class="c-mask"/>
-          <text x="${lx}" y="${ly}" class="${!edge.variant || edge.variant === 'default' ? 't-muted' : edgeLabelAccent(edge.variant)}" font-size="8" text-anchor="middle">${renderChangeEdgePrefix(edge)}${esc(edge.label)}</text>
+          <text x="${lx}" y="${ly}" class="${!edge.variant || edge.variant === 'default' ? 't-muted' : edgeLabelAccent(edge.variant)}" font-size="${EDGE_LABEL_FONT}" text-anchor="middle">${renderChangeEdgePrefix(edge)}${esc(edge.label)}</text>
         </g>`;
   }
 
@@ -211,7 +267,8 @@ export function renderWorkflowSvg(scene, router, readableSublabelMinimum) {
   // width reads at page width with vertical scroll, like a tall stack.
   const readerFit = workflow.schema_version === 2
     && !workflow.meta?.viewBox
-    && (((layout.nodeOffsets || hasVerticalStack(workflow)) && asArray(layout.laneHeights).some((height) => height > WIDTH_FIRST_STACK_HEIGHT_THRESHOLD_PX))
+    && (((layout.nodeOffsets || hasVerticalStack(workflow)) && asArray(layout.laneHeights)
+      .some((height) => height > layout.laneTitleH + 74 + (layout.laneFootH || 0)))
       || predictedFixedWidthOverflow({ viewBoxWidth: viewBox[0], viewBoxHeight: viewBox[1], diagramType: 'workflow' }))
     ? ' data-reader-fit="width-first"'
     : '';
@@ -240,7 +297,7 @@ ${workflow.edges.map(renderEdgePath).join('\n')}
 ${[...nodes.values()].map(renderNode).join('\n\n')}
 
         <!-- Edge labels -->
-${workflow.edges.map(renderEdgeLabel).join('\n')}
+${workflow.edges.map(renderEdgeLabel).join('\n')}${CLASSIC_WORKFLOW_STYLE ? '' : `\n${asArray(workflow.groups).map(renderGroupTitle).join('\n')}`}
 
         <!-- Legend -->
 ${renderLegend()}

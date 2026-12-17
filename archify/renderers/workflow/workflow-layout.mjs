@@ -6,7 +6,8 @@ import { asArray } from '../shared/geometry.mjs';
 import { translateMessage as i18nText } from '../shared/i18n.mjs';
 import { legendFootprint, resolveLegend } from '../shared/legend.mjs';
 import { availableNodeTextWidth, minimumNodeTextWidth } from '../shared/text-fit.mjs';
-import { textUnits } from '../shared/utils.mjs';
+import { isClassicStyle, textUnits } from '../shared/utils.mjs';
+import { edgeWidth, forkStyle } from '../shared/fork-style.mjs';
 import { preservesWorkflowAbsoluteGeometry } from './workflow-migration-geometry.mjs';
 
 const FIXED_V1_LANE_WIDTH_PX = 640;
@@ -20,19 +21,40 @@ const AUTO_HEIGHT_ALLOWANCE_PX = 124;
 const GROUP_NATURAL_SPAN_PX = 100;
 export const LEGACY_COLUMN_CENTERS = Object.freeze([88, 220, 300, 430, 500, 625]);
 
+// read once at import: the layout constants below depend on it
+export const CLASSIC_WORKFLOW_STYLE = isClassicStyle();
+export const WORKFLOW = forkStyle().workflow;
+
 export const GROUP_FRAME_TOP_INSET = 8;
-export const GROUP_FRAME_BOTTOM_INSET = 4;
+// equal top and bottom insets keep mid-lane nodes centered inside their group frame
+export const GROUP_FRAME_BOTTOM_INSET = CLASSIC_WORKFLOW_STYLE ? 4 : 8;
 export const GROUP_LABEL_BASELINE_OFFSET = -2;
 export const GROUP_LABEL_MASK_ASCENT = 10;
 export const GROUP_LABEL_MASK_H = 14;
 export const GROUP_LABEL_INSET = 10;
 const GROUP_LABEL_GAP = 4;
-const GROUP_NODE_INSET = 4;
+// room a group frame leaves around its nodes, so an arrowhead entering from outside clears the frame line
+const GROUP_NODE_INSET = CLASSIC_WORKFLOW_STYLE ? 4 : 10;
 export const EDGE_LABEL_ASCENT = 10;
 export const EDGE_LABEL_HEIGHT = 14;
 
 // Shared arrow markers end at refX=9 in stroke-width units.
 const ARROWHEAD_BACK_LENGTH = 9;
+export const LANE_TITLE_V1 = Object.freeze({ band: 30, x: 14, baseline: 22, fontSize: 10, charWidth: 6.2, height: 14 });
+// readable-v2 lane names sit small in the lane's top-left corner, so their title band stays short
+export const READABLE_LANE_TITLE = CLASSIC_WORKFLOW_STYLE
+  ? LANE_TITLE_V1
+  : Object.freeze({ band: 22, x: 10, baseline: 15, fontSize: 8, charWidth: 4.96, height: 12 });
+// a channel under the nodes sits mid-way down the lane's foot band, its label centered on the line
+export const READABLE_BOTTOM_CHANNEL_DROP = CLASSIC_WORKFLOW_STYLE ? 32 : 17;
+// fork: the v2 legend baseline sits 64 below the last lane (upstream 44) so it reads apart from the diagram
+const READABLE_LEGEND_DROP = 64;
+// fork: edge labels at the design's 9px keep delivery's 6px projected floor on canvases up to 1395 wide (8px stops at 1240)
+export const EDGE_LABEL_FONT = CLASSIC_WORKFLOW_STYLE ? 8 : 9;
+
+export function laneTitle(workflow) {
+  return workflow.schema_version === 2 ? READABLE_LANE_TITLE : LANE_TITLE_V1;
+}
 
 export const HARD_ROUTE_RHYTHM = Object.freeze({ direct: 28, endpoint: 8, interior: 16 });
 
@@ -87,7 +109,7 @@ function usesIndependentLaneMeasurement(workflow) {
 }
 
 export function workflowEdgeStrokeWidth(edge) {
-  return edge.width || (edge.variant === 'emphasis' ? 1.8 : 1.4);
+  return edgeWidth(edge, WORKFLOW.edgeWidth);
 }
 
 export function automaticStackGap(edge) {
@@ -159,7 +181,30 @@ function singleColumnOffsets(chain) {
 // would not fit even at 6px also grows the node to fit it at its preferred 8px
 // or 7px. Keyed by the node object so the authored document is never rewritten.
 const automaticNodeWidths = new WeakMap();
+// fork v2 card: icon at left + 10, text column at left + 28, 12 px right padding; title and sublabel keep fixed sizes
+export const TIDY_CARD = Object.freeze({ iconX: 10, iconY: 9, textX: 28, padRight: 12, title: 12, titleMinimum: 9, titleY: 19, sub: 9, subY: 32, subLine: 11 });
+export function tidySublabelLines(text, room) {
+  const lines = [];
+  for (const word of String(text).split(/\s+/).filter(Boolean)) {
+    const joined = lines.length ? `${lines.at(-1)} ${word}` : word;
+    if (lines.length && minimumNodeTextWidth(joined, TIDY_CARD.sub) <= room) lines[lines.length - 1] = joined;
+    else lines.push(word);
+  }
+  return lines;
+}
+function tidyNodeWidth(node) {
+  const inset = TIDY_CARD.textX + TIDY_CARD.padRight;
+  let width = Math.max(92, Math.ceil((minimumNodeTextWidth(node.label, TIDY_CARD.title) + inset) / 4) * 4);
+  // the sublabel may wrap to two lines before it widens the card
+  while (width < 200 && node.sublabel && !tidySublabelFits(node.sublabel, width - inset)) width += 4;
+  return width > 92 ? Math.min(200, width) : null;
+}
+export function tidySublabelFits(text, room) {
+  const lines = tidySublabelLines(text, room);
+  return lines.length <= 2 && lines.every((line) => minimumNodeTextWidth(line, TIDY_CARD.sub) <= room);
+}
 export function automaticNodeWidth(node) {
+  if (!CLASSIC_WORKFLOW_STYLE) return tidyNodeWidth(node);
   const labelWidth = Math.max(92, Math.ceil((textUnits(node.label) * 6.8 - 6) / 4) * 4);
   const secondaryWidths = [[node.sublabel, 8], [node.tag, 7]]
     .filter(([text]) => text && minimumNodeTextWidth(text, 6) > availableNodeTextWidth(labelWidth))
@@ -178,11 +223,11 @@ function nodeWidthContributor(node) {
 
 function authoredNodeHeight(node) {
   if (Number.isFinite(node?.height)) return node.height;
-  return node?.tag ? 68 : 52;
+  return node?.tag && CLASSIC_WORKFLOW_STYLE ? 68 : 52;
 }
 
 export function workflowLabelWidth(label, edge = null) {
-  return Math.max(30, textUnits(label) * 4.8 + 10) + changeEdgeLabelExtraWidth(edge);
+  return Math.max(30, textUnits(label) * (EDGE_LABEL_FONT * 0.6) + 10) + changeEdgeLabelExtraWidth(edge);
 }
 
 export function readableGroupBounds(workflow, group, colXs) {
@@ -563,7 +608,8 @@ export function createReadableLayout(workflow, layoutFeedback = {}) {
     const prefix = lane.variant === 'exception'
       ? 'EX'
       : String(lanePosition + 1).padStart(2, '0');
-    const laneHeaderRight = 40 + 14 + textUnits(`${prefix} / ${lane.label}`) * 6.2;
+    const laneHeaderRight = 40 + READABLE_LANE_TITLE.x
+      + textUnits(`${prefix} / ${lane.label}`) * READABLE_LANE_TITLE.charWidth;
     const requiredShift = laneHeaderRight + 2 - colXs[node.col];
     if (requiredShift > laneHeaderShift + 0.0001) {
       laneHeaderShift = requiredShift;
@@ -650,7 +696,7 @@ export function createReadableLayout(workflow, layoutFeedback = {}) {
     }
   }
   const widestLaneLabel = asArray(workflow.lanes).reduce((widest, lane, index) => {
-    const width = textUnits(`${String(index + 1).padStart(2, '0')} / ${lane.label}`) * 6.2 + 30;
+    const width = textUnits(`${String(index + 1).padStart(2, '0')} / ${lane.label}`) * READABLE_LANE_TITLE.charWidth + 30;
     return width > widest.width ? { width, lane } : widest;
   }, { width: 0, lane: null });
   const laneLabelWidth = widestLaneLabel.width;
@@ -693,18 +739,19 @@ export function createReadableLayout(workflow, layoutFeedback = {}) {
     return { maximum, contributors };
   };
   const sharedVerticalExtent = verticalExtent();
-  const laneH = 30 + Math.max(74, Math.ceil(sharedVerticalExtent.maximum * 2 + 8));
+  const laneTitleH = READABLE_LANE_TITLE.band;
+  const laneH = laneTitleH + Math.max(74, Math.ceil(sharedVerticalExtent.maximum * 2 + 8));
   const independentLaneMeasurement = Boolean(nodeOffsets) || usesIndependentLaneMeasurement(workflow);
   const laneBaseHeights = asArray(workflow.lanes).map((lane) => {
     if (!independentLaneMeasurement) return laneH;
     const ownVerticalExtent = verticalExtent(lane.id);
-    const height = 30 + Math.max(74, Math.ceil(ownVerticalExtent.maximum * 2 + 8));
-    if (height > BASE_READABLE_LANE_HEIGHT_PX) {
+    const height = laneTitleH + Math.max(74, Math.ceil(ownVerticalExtent.maximum * 2 + 8));
+    if (height > laneTitleH + 74) {
       for (const contributor of ownVerticalExtent.contributors) heightContributors.add(contributor);
     }
     return height;
   });
-  if (!independentLaneMeasurement && laneH > BASE_READABLE_LANE_HEIGHT_PX) {
+  if (!independentLaneMeasurement && laneH > laneTitleH + 74) {
     for (const contributor of sharedVerticalExtent.contributors) heightContributors.add(contributor);
   }
   const groupsByLane = new Map();
@@ -712,7 +759,7 @@ export function createReadableLayout(workflow, layoutFeedback = {}) {
     groupsByLane.set(group.lane, [...(groupsByLane.get(group.lane) || []), group]);
   }
   const groupLaneReserves = asArray(workflow.lanes).map((lane, laneIndex) => {
-    const baseContentH = laneBaseHeights[laneIndex] - 30;
+    const baseContentH = laneBaseHeights[laneIndex] - laneTitleH;
     let header = 0;
     let footer = 0;
     for (const group of groupsByLane.get(lane.id) || []) {
@@ -732,19 +779,27 @@ export function createReadableLayout(workflow, layoutFeedback = {}) {
         const overlapsLabel = nodeRight > labelLeft && nodeLeft < labelRight;
         const topOffset = (baseContentH - authoredNodeHeight(node)) / 2
           + (nodeOffsets?.get(node.id) ?? node.yOffset ?? 0);
-        const minimumTopOffset = overlapsLabel ? 11 : 9;
+        // the fork pads the frame above and below its nodes as much as at the sides
+        const minimumTopOffset = CLASSIC_WORKFLOW_STYLE
+          ? (overlapsLabel ? 11 : 9)
+          : GROUP_FRAME_TOP_INSET + GROUP_NODE_INSET;
         header = Math.max(header, Math.ceil(minimumTopOffset - topOffset));
         const bottomMargin = baseContentH - GROUP_FRAME_BOTTOM_INSET
           - topOffset - authoredNodeHeight(node);
-        footer = Math.max(footer, Math.ceil(1 - bottomMargin));
+        footer = Math.max(footer, Math.ceil((CLASSIC_WORKFLOW_STYLE ? 1 : GROUP_NODE_INSET) - bottomMargin));
       }
     }
     return { header: Math.max(0, header), footer: Math.max(0, footer) };
   });
   const groupHeaderHeights = groupLaneReserves.map(({ header }) => header);
   const groupFooterHeights = groupLaneReserves.map(({ footer }) => footer);
+  // an empty band under the nodes, as tall as the title band, so nodes sit mid-lane; false opts out
+  const centeredLanes = CLASSIC_WORKFLOW_STYLE
+    ? workflow.meta?.centered_lanes === true
+    : workflow.meta?.centered_lanes !== false;
+  const laneFootH = centeredLanes ? laneTitleH : 0;
   const laneHeights = groupLaneReserves.map(({ header, footer }, index) => (
-    laneBaseHeights[index] + header + footer
+    laneBaseHeights[index] + header + footer + laneFootH
   ));
   const laneGap = Math.max(20, Math.ceil(layoutFeedback.laneGapMin || 0));
   for (const [index, reserve] of groupHeaderHeights.entries()) {
@@ -767,12 +822,14 @@ export function createReadableLayout(workflow, layoutFeedback = {}) {
   return {
     contract: 'readable-v2',
     laneX: 40,
-    laneY: 52,
+    // phase headers own the band above the lanes; without them it shrinks to a margin
+    laneY: asArray(workflow.phases).length || CLASSIC_WORKFLOW_STYLE ? 52 : 28,
     laneW,
     laneH,
     laneHeights,
     laneGap,
-    laneTitleH: 30,
+    laneTitleH,
+    laneFootH,
     groupHeaderHeights,
     groupFooterHeights,
     nodeOffsets,
@@ -939,12 +996,14 @@ export function resolveWorkflowLegendFootprint(workflow, layout, changeReview) {
 // helpers every later phase reads. Lifted out of compileWorkflowInternal so the
 // body reads as phases instead of one script.
 export function createWorkflowLaneGeometry(workflow, layout, legendExtraHeight, minimumCanvasWidth) {
+  const forkLegend = workflow.schema_version === 2 && !CLASSIC_WORKFLOW_STYLE;
   // Content is 680px wide (laneX + laneW); auto height fits the lanes plus legend.
   const autoHeight = layout.laneY
     + (layout.laneHeights?.reduce((total, height) => total + height, 0)
       ?? (workflow.lanes?.length || 1) * layout.laneH)
     + ((workflow.lanes?.length || 1) - 1) * layout.laneGap
-    + AUTO_HEIGHT_ALLOWANCE_PX
+    // fork: 36 under the legend baseline matches the measured-bounds floor instead of upstream's spare room
+    + (forkLegend ? READABLE_LEGEND_DROP + 36 : AUTO_HEIGHT_ALLOWANCE_PX)
     + legendExtraHeight;
   const initialViewBox = workflow.meta?.viewBox || [minimumCanvasWidth, autoHeight];
 
@@ -992,7 +1051,7 @@ export function createWorkflowLaneGeometry(workflow, layout, legendExtraHeight, 
   }
 
   function legendY() {
-    return lastLaneBottom() + 44 + legendExtraHeight;
+    return lastLaneBottom() + (forkLegend ? READABLE_LEGEND_DROP : 44) + legendExtraHeight;
   }
 
   return {
@@ -1013,12 +1072,13 @@ export function createWorkflowLaneGeometry(workflow, layout, legendExtraHeight, 
 // phase reads. Kept together so the compiler body reads as phases.
 export function measureWorkflowNodes(workflow, layout, laneGeometry) {
   const { laneHeight, laneGroupHeaderH, laneGroupFooterH, laneTop } = laneGeometry;
+  const tidyCard = workflow.schema_version === 2 && !CLASSIC_WORKFLOW_STYLE;
   function measureNode(node) {
     const width = node.width || (workflow.schema_version === 2 && automaticNodeWidths.get(node)) || layout.nodeW;
-    const height = node.height || (node.tag ? 68 : layout.nodeH);
+    const height = node.height || (node.tag && !tidyCard ? 68 : layout.nodeH);
     const cx = layout.colXs[node.col];
     const groupHeaderH = laneGroupHeaderH(node.lane);
-    const contentH = laneHeight(node.lane) - layout.laneTitleH
+    const contentH = laneHeight(node.lane) - layout.laneTitleH - (layout.laneFootH || 0)
       - groupHeaderH - laneGroupFooterH(node.lane);
     const y = laneTop(node.lane) + layout.laneTitleH + groupHeaderH
       + (contentH - height) / 2 + (layout.nodeOffsets?.get(node.id) ?? node.yOffset ?? 0);
@@ -1035,12 +1095,14 @@ export function measureWorkflowNodes(workflow, layout, laneGeometry) {
 
   // Font sizes for this renderer's node text; the fitting geometry is shared.
   const nodeTextFit = {
-    labelPreferred: 11,
+    labelPreferred: tidyCard ? TIDY_CARD.title : 11,
     labelMinimum: 9,
-    sublabelPreferred: 8,
+    sublabelPreferred: tidyCard ? TIDY_CARD.sub : 8,
     sublabelMinimum: 6,
     tagPreferred: 7,
     tagMinimum: 6,
+    // v2 cards leave the tag to the Passport and finder
+    tagInCard: !tidyCard,
   };
 
   const nodes = new Map(asArray(workflow.nodes).map((node) => [node.id, measureNode(node)]));
@@ -1065,7 +1127,7 @@ export function measureWorkflowNodeText(node, nodeTextFit) {
   const availableTextW = availableNodeTextWidth(node.width);
   for (const [field, value, minimum] of [
     ['Sublabel', node.sublabel, nodeTextFit.sublabelMinimum],
-    ['Tag', node.tag, nodeTextFit.tagMinimum],
+    ['Tag', nodeTextFit.tagInCard ? node.tag : null, nodeTextFit.tagMinimum],
   ]) {
     if (!value) continue;
     const minimumW = minimumNodeTextWidth(value, minimum);

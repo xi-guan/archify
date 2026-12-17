@@ -4,6 +4,7 @@ import {
   routeHonorsEndpointSides, segmentIntersectsRect, segmentRectClearance,
 } from '../shared/geometry.mjs';
 import {
+  CLASSIC_WORKFLOW_STYLE,
   EDGE_LABEL_ASCENT, EDGE_LABEL_HEIGHT, HARD_ROUTE_RHYTHM, LEGACY_COLUMN_CENTERS,
   hardRouteSegmentMinimum, workflowLabelWidth,
 } from './workflow-layout.mjs';
@@ -768,8 +769,16 @@ export function createWorkflowRouteCandidates(scene, { obstacleGrid, pathCache }
       return [x + labelSide * (workflowLabelWidth(edge.label, edge) / 2 + 8),
         (points[0][1] + points[1][1]) / 2];
     }
+    const from = nodes.get(edge.from);
+    const to = nodes.get(edge.to);
+    const channelFloor = from && to ? Math.max(from.y + from.height, to.y + to.height) : Infinity;
     if (edge.labelAt || Number.isInteger(edge.labelSegment) || points.length <= 2) {
-      return labelPoint(edge, points);
+      const point = labelPoint(edge, points);
+      const index = Math.min(points.length - 2, Math.max(0, edge.labelSegment ?? 1));
+      // an authored segment in a shallow channel masks the line the same way an automatic one does
+      if (!CLASSIC_WORKFLOW_STYLE && !edge.labelAt && edge.labelDy === undefined && points.length > 2
+        && points[index][1] === points[index + 1][1] && points[index][1] > channelFloor) point[1] += 13;
+      return point;
     }
     const segments = points.slice(0, -1).map((point, index) => ({
       index,
@@ -786,6 +795,8 @@ export function createWorkflowRouteCandidates(scene, { obstacleGrid, pathCache }
     const pointOn = (labelSegment) => {
       const point = labelPoint({ ...edge, labelSegment }, points);
       if (points[labelSegment][0] === points[labelSegment + 1][0]) point[1] += 10;
+      // a run under both nodes is a channel too shallow to stack its label above, so the label masks the line
+      else if (!CLASSIC_WORKFLOW_STYLE && points[labelSegment][1] > channelFloor) point[1] += 13;
       return point;
     };
     // The longest horizontal run is the preferred home, but a run shorter than

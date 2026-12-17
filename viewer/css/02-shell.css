@@ -66,6 +66,16 @@ html[data-embed="true"] .diagram-container {
   box-shadow: none;
 }
 html[data-embed="true"] .diagram-container svg { min-width: 0; }
+/* frameless keeps the whole viewer but drops the page margin, the card frame and the load-time fit zoom */
+html[data-frameless="true"] body { padding: var(--archify-page-top) 0 0; background: var(--panel); background-image: none; }
+html[data-frameless="true"] .container { max-width: none; }
+html[data-frameless="true"] .header,
+html[data-frameless="true"] .cards { padding-inline: 1rem; }
+html[data-frameless="true"] .diagram-container { border: 0; border-radius: 0; box-shadow: none; }
+html[data-frameless="true"] .diagram-container svg { transition: none; }
+/* 0.72rem matches the lane labels (10 svg units) at the reader's usual fit scale */
+.archify-back { flex: none; font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.72rem; line-height: 1; color: var(--frontend-stroke); text-decoration: none; white-space: nowrap; }
+.archify-back:hover { text-decoration: underline; }
 
 /* Presentation Stage is a viewer-only layer: it gives the live diagram
    the viewport while keeping guided views, theme, focus, and exports real.
@@ -135,7 +145,8 @@ html[data-reader-area="true"] .diagram-container {
   display: flex;
   align-items: center;
 }
-html[data-reader-area="true"] .diagram-container > svg { flex-shrink: 0; }
+/* auto margins centre like align-items but stay at the top when zooming out pins the stage below the svg height */
+html[data-reader-area="true"] .diagram-container > svg { flex-shrink: 0; margin-block: auto; }
 /* The original SVG legend can use the outer corner while the capped or fitted
    diagram stays centered. The container still clips all outer paint. */
 .diagram-container:has([data-reader-legend-corner]) > svg { overflow: visible; }

@@ -45,7 +45,7 @@ svg[data-preset="blueprint"][data-relationship-preview-active] [data-relationshi
 
 /* Live plays one relay per cycle: a comet (halo, tail, head) leaves each
    source when the signal reaches it, travels at one shared speed, leaves a
-   soft wake, and lands as a ripple while its target glows. Downstream edges
+   soft wake, and lands as its target glows. Downstream edges
    depart only after their source is reached, so the reader sees the path the
    diagram describes rather than every edge shimmering at once. Sequence
    messages relay in authored chronological order. Motion Governor plans the
@@ -59,7 +59,6 @@ svg[data-animation="trace"] {
   --flow-tail-peak: 0.42;
   --flow-head-peak: 0.95;
   --flow-wake-peak: 0.3;
-  --flow-ripple-peak: 0.65;
 }
 .ambient-edge-flow {
   fill: none;
@@ -76,47 +75,37 @@ svg[data-animation="trace"] {
 .ambient-flow-halo {
   --flow-peak: var(--flow-halo-peak, 0.17);
   stroke-width: 6;
-  stroke-dasharray: var(--flow-dash, 12px) calc(var(--flow-len, 0px) - var(--flow-dash, 12px));
+  stroke-dasharray: var(--flow-dash, 12px) calc(var(--flow-len, 0px) * 2);
 }
 /* A wide blurred streak centered on the head: this is the bloom that makes
    the comet read as a traveling orb of light rather than a bright dash. */
 .ambient-flow-glow {
   --flow-peak: var(--flow-glow-peak, 0.5);
   stroke-width: 9;
-  stroke-dasharray: var(--flow-dash, 12px) calc(var(--flow-len, 0px) - var(--flow-dash, 12px));
+  stroke-dasharray: var(--flow-dash, 12px) calc(var(--flow-len, 0px) * 2);
   filter: blur(2.5px);
 }
 .ambient-flow-tail {
   --flow-peak: var(--flow-tail-peak, 0.42);
   stroke-width: 2.4;
-  stroke-dasharray: var(--flow-dasharray, var(--flow-dash, 20px) calc(var(--flow-len, 0px) - var(--flow-dash, 20px)));
+  stroke-dasharray: var(--flow-dasharray, var(--flow-dash, 20px) calc(var(--flow-len, 0px) * 2));
 }
 .ambient-flow-head {
   --flow-peak: var(--flow-head-peak, 0.95);
   stroke: color-mix(in srgb, var(--arrow-emphasis) 40%, white);
   stroke-width: 2.6;
-  stroke-dasharray: var(--flow-dash, 6px) calc(var(--flow-len, 0px) - var(--flow-dash, 6px));
-}
-.ambient-flow-ripple {
-  --flow-peak: var(--flow-ripple-peak, 0.65);
-  stroke: color-mix(in srgb, var(--arrow-emphasis) 55%, white);
-  stroke-width: 2;
+  stroke-dasharray: var(--flow-dash, 6px) calc(var(--flow-len, 0px) * 2);
 }
 html[data-ambient-motion="running"][data-motion="live"]:not([data-motion-owner]):not([data-embed]):not([data-share-playback]):not([data-document-hidden]) .ambient-edge-flow {
   display: inline;
   animation-name: var(--flow-name, none);
-  animation-duration: var(--flow-cycle, 6.4s);
+  animation-duration: calc(var(--flow-cycle, 6.4s) * var(--motion-tempo, 1));
   animation-timing-function: linear;
   animation-iteration-count: infinite;
-  animation-delay: var(--flow-delay, 0s);
+  animation-delay: calc(var(--flow-delay, 0s) * var(--motion-tempo, 1));
   /* Without backwards fill a delayed layer would sit at its natural opacity
      (fully lit) until its departure arrives. */
   animation-fill-mode: backwards;
-}
-/* Stream packets trail the comet head as smaller, dimmer beads. */
-.ambient-flow-head.packet {
-  --flow-peak: calc(var(--flow-head-peak, 0.95) * 0.62);
-  stroke-width: 3.4;
 }
 /* Timeline and waterfall playhead: a crisp rule over a soft bloom. */
 .ambient-flow-playhead {
@@ -145,9 +134,9 @@ svg[data-preset="editorial"] .ambient-flow-playhead-glow { --flow-peak: 0.14; }
 /* Each decorative flow follows its owning edge through tree visibility. */
 .ambient-edge-flow[data-tree-hidden] { display: none !important; animation: none !important; }
 svg[data-preset="blueprint"] .ambient-edge-flow { stroke-linecap: square; }
-svg[data-preset="editorial"] { --flow-halo-peak: 0.07; --flow-glow-peak: 0.28; --flow-tail-peak: 0.2; --flow-head-peak: 0.7; --flow-wake-peak: 0.14; --flow-ripple-peak: 0.3; }
+svg[data-preset="editorial"] { --flow-halo-peak: 0.07; --flow-glow-peak: 0.28; --flow-tail-peak: 0.2; --flow-head-peak: 0.7; --flow-wake-peak: 0.14; }
 /* On light canvases the relay reads by saturation instead of bloom: the head
-   and ripple mix toward ink instead of white, and every layer's peak rises so
+   mixes toward ink instead of white, and every layer's peak rises so
    the wave survives the bright background. */
 html[data-theme="light"] svg[data-animation="trace"] {
   --flow-halo-peak: 0.22;
@@ -159,9 +148,12 @@ html[data-theme="light"] .ambient-flow-head {
   stroke: color-mix(in srgb, var(--arrow-emphasis) 55%, black);
   stroke-width: 2.8;
 }
-html[data-theme="light"] .ambient-flow-ripple {
-  stroke: color-mix(in srgb, var(--arrow-emphasis) 65%, black);
-}
+/* a light the same colour as its line keeps that colour in its glow and burns a white core */
+html[data-theme] .ambient-flow-head[data-flow-contrast],
+html[data-theme] .ambient-flow-tail[data-flow-contrast],
+.diagram-container svg .relationship-flow-pulse[data-flow-contrast],
+.diagram-container svg .intent-trace-flow[data-flow-contrast],
+.diagram-container svg .semantic-lens-flow[data-flow-contrast] { stroke: #fff; }
 html[data-ambient-entry="running"] svg[data-animation="trace"] [data-animate="node"] {
   transform-box: fill-box;
   transform-origin: center;
@@ -184,26 +176,40 @@ html[data-ambient-entry="running"] svg[data-preset="editorial"][data-animation="
    walk token rests on it, as a message lands, or as the playhead passes.
    During the bounded entrance all three animations run; the entrance pulse is
    listed after the repeating glow and wins on filter until it completes. */
-html[data-ambient-motion="running"][data-motion="live"]:not([data-motion-owner]):not([data-embed]):not([data-share-playback]):not([data-document-hidden]) svg[data-animation="trace"] [data-animate="node"] {
-  animation: var(--flow-node-name, none) var(--flow-cycle, 6.4s) linear infinite;
+html[data-ambient-motion="running"][data-motion="live"]:not([data-motion-owner]):not([data-embed]):not([data-share-playback]):not([data-document-hidden]) svg[data-animation="trace"] [data-animate="node"],
+html[data-ambient-motion="running"][data-motion="live"]:not([data-motion-owner]):not([data-embed]):not([data-share-playback]):not([data-document-hidden]) svg[data-animation="trace"] [data-node-id] > .c-mask:has(+ [data-animate="node"]) {
+  animation: var(--flow-node-name, none) calc(var(--flow-cycle, 6.4s) * var(--motion-tempo, 1)) linear infinite;
+}
+/* a masked card keeps its entrance stroke and fade while its backing mask carries the glow, on the card's timing */
+svg[data-animation="trace"] [data-node-id] > .c-mask + [data-animate="node"] { --node-pulse-glow: none; }
+svg[data-animation="trace"] { --node-glow-name: archify-node-glow; --node-glow-time: 3.6s; }
+svg[data-preset="signal-flow"][data-animation="trace"] { --node-glow-time: 3.1s; }
+svg[data-preset="blueprint"][data-animation="trace"] { --node-glow-name: archify-blueprint-node-glow; --node-glow-time: 3.8s; }
+svg[data-preset="editorial"][data-animation="trace"] { --node-glow-name: archify-editorial-node-glow; --node-glow-time: 3.5s; }
+html[data-ambient-entry="running"] svg[data-animation="trace"] [data-node-id] > .c-mask:has(+ [data-animate="node"]) {
+  animation: var(--node-glow-name) var(--node-glow-time) ease-in-out 1 calc(var(--step, 0) * 160ms);
+}
+html[data-ambient-motion="running"][data-motion="live"]:not([data-motion-owner]):not([data-embed]):not([data-share-playback]):not([data-document-hidden])[data-ambient-entry="running"] svg[data-animation="trace"] [data-node-id] > .c-mask:has(+ [data-animate="node"]) {
+  animation: var(--flow-node-name, none) calc(var(--flow-cycle, 6.4s) * var(--motion-tempo, 1)) linear infinite,
+    var(--node-glow-name) var(--node-glow-time) ease-in-out 1 calc(var(--step, 0) * 160ms);
 }
 html[data-ambient-motion="running"][data-motion="live"]:not([data-motion-owner]):not([data-embed]):not([data-share-playback]):not([data-document-hidden])[data-ambient-entry="running"] svg[data-animation="trace"] [data-animate="node"] {
-  animation: var(--flow-node-name, none) var(--flow-cycle, 6.4s) linear infinite,
+  animation: var(--flow-node-name, none) calc(var(--flow-cycle, 6.4s) * var(--motion-tempo, 1)) linear infinite,
     archify-node-pulse 3.6s ease-in-out 1 calc(var(--step, 0) * 160ms),
     archify-node-enter 0.9s cubic-bezier(0.22, 1, 0.36, 1) backwards calc(var(--step, 0) * 160ms);
 }
 html[data-ambient-motion="running"][data-motion="live"]:not([data-motion-owner]):not([data-embed]):not([data-share-playback]):not([data-document-hidden])[data-ambient-entry="running"] svg[data-preset="signal-flow"][data-animation="trace"] [data-animate="node"] {
-  animation: var(--flow-node-name, none) var(--flow-cycle, 6.4s) linear infinite,
+  animation: var(--flow-node-name, none) calc(var(--flow-cycle, 6.4s) * var(--motion-tempo, 1)) linear infinite,
     archify-node-pulse 3.1s ease-in-out 1 calc(var(--step, 0) * 160ms),
     archify-node-enter 0.9s cubic-bezier(0.22, 1, 0.36, 1) backwards calc(var(--step, 0) * 160ms);
 }
 html[data-ambient-motion="running"][data-motion="live"]:not([data-motion-owner]):not([data-embed]):not([data-share-playback]):not([data-document-hidden])[data-ambient-entry="running"] svg[data-preset="blueprint"][data-animation="trace"] [data-animate="node"] {
-  animation: var(--flow-node-name, none) var(--flow-cycle, 6.4s) linear infinite,
+  animation: var(--flow-node-name, none) calc(var(--flow-cycle, 6.4s) * var(--motion-tempo, 1)) linear infinite,
     archify-blueprint-node-pulse 3.8s ease-in-out 1 calc(var(--step, 0) * 160ms),
     archify-node-enter 0.9s cubic-bezier(0.22, 1, 0.36, 1) backwards calc(var(--step, 0) * 160ms);
 }
 html[data-ambient-motion="running"][data-motion="live"]:not([data-motion-owner]):not([data-embed]):not([data-share-playback]):not([data-document-hidden])[data-ambient-entry="running"] svg[data-preset="editorial"][data-animation="trace"] [data-animate="node"] {
-  animation: var(--flow-node-name, none) var(--flow-cycle, 6.4s) linear infinite,
+  animation: var(--flow-node-name, none) calc(var(--flow-cycle, 6.4s) * var(--motion-tempo, 1)) linear infinite,
     archify-editorial-node-pulse 3.5s ease-in-out 1 calc(var(--step, 0) * 160ms),
     archify-node-enter 0.9s cubic-bezier(0.22, 1, 0.36, 1) backwards calc(var(--step, 0) * 160ms);
 }
@@ -213,22 +219,35 @@ html[data-ambient-motion="running"][data-motion="live"]:not([data-motion-owner])
 }
 @media print {
   .ambient-edge-flow { display: none !important; animation: none !important; }
-  svg[data-animation="trace"] [data-animate="node"] { animation: none !important; }
+  svg[data-animation="trace"] [data-animate="node"],
+  svg[data-animation="trace"] [data-node-id] > .c-mask:has(+ [data-animate="node"]) { animation: none !important; }
 }
 @keyframes archify-node-pulse {
-  0%, 72%, 100% { filter: none; stroke-width: 1.5; }
+  0%, 72%, 100% { filter: none; stroke-width: var(--node-pulse-stroke, 1.5); }
   18%, 36% {
-    filter: drop-shadow(0 0 8px var(--arrow-emphasis));
-    stroke-width: 2.4;
+    filter: var(--node-pulse-glow, drop-shadow(0 0 8px var(--arrow-emphasis)));
+    stroke-width: var(--node-pulse-stroke, 2.4);
   }
 }
 @keyframes archify-blueprint-node-pulse {
   0%, 72%, 100% { opacity: 1; filter: none; }
-  18%, 36% { opacity: 0.72; filter: drop-shadow(0 0 2px var(--frontend-stroke)); }
+  18%, 36% { opacity: 0.72; filter: var(--node-pulse-glow, drop-shadow(0 0 2px var(--frontend-stroke))); }
 }
 @keyframes archify-editorial-node-pulse {
   0%, 72%, 100% { opacity: 1; filter: none; }
-  18%, 36% { opacity: 0.78; filter: drop-shadow(0 2px 2px color-mix(in srgb, var(--text) 18%, transparent)); }
+  18%, 36% { opacity: 0.78; filter: var(--node-pulse-glow, drop-shadow(0 2px 2px color-mix(in srgb, var(--text) 18%, transparent))); }
+}
+@keyframes archify-node-glow {
+  0%, 72%, 100% { filter: var(--ambient-node-base-filter, none); }
+  18%, 36% { filter: var(--ambient-node-base-filter,) drop-shadow(0 0 8px var(--arrow-emphasis)); }
+}
+@keyframes archify-blueprint-node-glow {
+  0%, 72%, 100% { filter: var(--ambient-node-base-filter, none); }
+  18%, 36% { filter: var(--ambient-node-base-filter,) drop-shadow(0 0 2px var(--frontend-stroke)); }
+}
+@keyframes archify-editorial-node-glow {
+  0%, 72%, 100% { filter: var(--ambient-node-base-filter, none); }
+  18%, 36% { filter: var(--ambient-node-base-filter,) drop-shadow(0 2px 2px color-mix(in srgb, var(--text) 18%, transparent)); }
 }
 @keyframes archify-signal-scan {
   0%, 18% { opacity: 1; transform: translateX(-70%); }
@@ -246,7 +265,8 @@ html[data-ambient-motion="running"][data-motion="live"]:not([data-motion-owner])
 }
 @keyframes archify-route-probe-flow {
   0% { stroke-dashoffset: 0; opacity: 0.96; }
-  78% { stroke-dashoffset: -1; opacity: 0.96; }
+  /* a lone dasharray at 100% flips early on the ease-out curve and floods the route mid-run */
+  78% { stroke-dasharray: 0.085 1; stroke-dashoffset: -1; opacity: 0.96; }
   100% { stroke-dasharray: none; stroke-dashoffset: 0; opacity: 0.58; }
 }
 @keyframes archify-route-journey-flow {
@@ -285,7 +305,8 @@ html[data-ambient-motion="running"][data-motion="live"]:not([data-motion-owner])
   }
   .pulse-dot { animation: none !important; }
   .motion-control-dot { animation: none !important; }
-  svg[data-animation="trace"] [data-animate] {
+  svg[data-animation="trace"] [data-animate],
+  svg[data-animation="trace"] [data-node-id] > .c-mask:has(+ [data-animate="node"]) {
     animation: none !important;
     stroke-dashoffset: 0;
   }
@@ -305,6 +326,7 @@ html[data-ambient-motion="running"][data-motion="live"]:not([data-motion-owner])
     stroke-dashoffset: 0;
     opacity: 0.72;
   }
+  [data-label-light] { display: none !important; }
   .route-probe-flow {
     animation: none !important;
     stroke-dasharray: none;

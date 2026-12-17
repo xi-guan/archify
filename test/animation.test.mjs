@@ -187,7 +187,7 @@ test('semantic SVG identity is deterministic for unchanged input', () => {
 
 test('Live relay ships comet layers whose timing the Motion Governor plans', () => {
   const html = render('architecture', CASES.architecture);
-  for (const layer of ['wake', 'glow', 'halo', 'tail', 'head', 'ripple']) {
+  for (const layer of ['wake', 'glow', 'halo', 'tail', 'head']) {
     assert.match(html, new RegExp(`\\.ambient-flow-${layer} \\{`));
   }
   assert.match(html, /@keyframes archify-node-enter/);

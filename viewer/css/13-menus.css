@@ -77,9 +77,13 @@ html[data-motion="still"] .toolbar #btn-theme::after,
 html[data-motion="still"] .toolbar #theme-icon { transition: none; }
 html[data-present="true"]:not([data-embed="true"]) .toolbar { right: 1rem; }
 html[data-preset="editorial"] .toolbar { border-radius: 0.45rem; }
-.toolbar #btn-motion[hidden] { display: none !important; }
+.toolbar #btn-motion[hidden],
+.toolbar #btn-motion-speed[hidden] { display: none !important; }
 .toolbar #btn-motion { min-width: 4.4rem; }
-.toolbar #btn-motion:disabled { cursor: default; opacity: 0.58; }
+/* fixed width so cycling the speed label never shifts the buttons after it */
+.toolbar #btn-motion-speed { min-width: 4.4rem; justify-content: center; }
+.toolbar #btn-motion:disabled,
+.toolbar #btn-motion-speed:disabled { cursor: default; opacity: 0.58; }
 .toolbar .preset-wrap,
 .toolbar .export-wrap {
   position: relative;
@@ -399,7 +403,7 @@ html[data-preset="editorial"] .node-finder {
    with the wave it controls. Motion Governor mirrors the planned cycle from
    the diagram SVG onto the document. */
 html[data-ambient-motion="running"][data-motion="live"]:not([data-motion-owner]):not([data-embed]):not([data-share-playback]):not([data-document-hidden]) #btn-motion .motion-control-dot {
-  animation: archify-motion-dot-breathe var(--flow-cycle-chrome, 6.4s) ease-in-out infinite;
+  animation: archify-motion-dot-breathe calc(var(--flow-cycle-chrome, 6.4s) * var(--motion-tempo, 1)) ease-in-out infinite;
 }
 @keyframes archify-motion-dot-breathe {
   0%, 100% { opacity: 1; transform: scale(1); }

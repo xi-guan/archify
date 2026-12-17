@@ -29,6 +29,9 @@ import { layout, forRouting, rectContains, createBoundaryLayout } from './archit
 import { createPlacementPasses } from './architecture-placement.mjs';
 import { createRouteRefinements } from './architecture-route-refinement.mjs';
 import { createArchitectureValidator } from './architecture-validation.mjs';
+import { forkStyle } from '../shared/fork-style.mjs';
+
+const ARCHITECTURE = forkStyle().architecture;
 
 export function compileArchitecture(arch, { discoverFixes = true } = {}) {
   const grid = gridLayout(arch);
@@ -341,7 +344,7 @@ export function compileArchitecture(arch, { discoverFixes = true } = {}) {
     if (!label || !rectContains(canvas, label)) return null;
     const ownPoints = pathFor(relation).points;
     if (ownPoints.length < 2 || !ownPoints.every(([x, y]) => isFinitePoint(x, y))) return null;
-    const ownFinalPath = prepareCrossingPath(roundedPathSegments(ownPoints, 8));
+    const ownFinalPath = prepareCrossingPath(roundedPathSegments(ownPoints, ARCHITECTURE.cornerRadius));
     const ownDistance = drawnPathRectClearance(ownFinalPath, label, 20);
     if (!(ownDistance >= Math.max(2, routeStrokeWidth(relation) / 2) && ownDistance <= 20)) return null;
     if (!connections.every((other, i) => i === index || !canRoute(other)
@@ -442,7 +445,7 @@ export function compileArchitecture(arch, { discoverFixes = true } = {}) {
         const route = composition.routes.find(entry => entry.relationIndex === index);
         if (!route) return false;
         const points = normalizeRoutePoints(route.points);
-        const corners = prepareCrossingPath(roundedPathSegments(points, 8).filter(segment => segment.control));
+        const corners = prepareCrossingPath(roundedPathSegments(points, ARCHITECTURE.cornerRadius).filter(segment => segment.control));
         if (corners.segments.length && drawnPathRectClearance(corners, rect, halfStroke) < halfStroke) return true;
         return points.slice(1, -1).some(([x, y], turnIndex) => {
           const prev = points[turnIndex];

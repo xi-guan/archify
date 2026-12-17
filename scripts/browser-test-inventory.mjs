@@ -70,4 +70,7 @@ export const browserTestFiles = [
   'update-notice-browser.test.mjs',
   'visual-check.test.mjs',
   'tree-timeline-showcase-layout.test.mjs',
+  'header-dock-browser.test.mjs',
+  'fork-viewer-browser.test.mjs',
+  'hover-light-browser.test.mjs',
 ];

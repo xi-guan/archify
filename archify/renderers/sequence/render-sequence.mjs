@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkRenderOutputHtml } from '../../scripts/check-render-output.mjs';
-import { esc, renderDefinitions, renderSemanticSigil, textUnits } from '../shared/utils.mjs';
+import { esc, isClassicStyle, renderDefinitions, renderSemanticSigil, textUnits } from '../shared/utils.mjs';
 import { loadDiagramWithBrandMarks, renderDiagramHtml, writeDiagram } from '../shared/cli.mjs';
 import { animateAttr, focusEdgeAttrs, focusNodeAttrs, focusNodeTitle, renderDrilldownMark, resolveNodeDrilldowns, wrapSingleChildAnchor, svgAccessibleText, svgRootAttrs } from '../shared/svg-semantics.mjs';
 import { duplicateDeclarationDiagnostics, throwDiagnosticError, throwDiagnosticProblems, withIsolatedDiagnosticRecording } from '../shared/diagnostics.mjs';
@@ -486,6 +486,11 @@ function evaluateSequence(sequence, { discoverFixes = false, qualityProfile = se
     return { start, end, center: (start + end) / 2 };
   }
 
+  // fork: the label background ends 5.5 above the line so it clears the 4.79 arrowhead wing under it
+  function messageLabelTop(message) {
+    return message.y - (isClassicStyle() ? 20 : Math.max(20, messageLabelHeight + 5.5));
+  }
+
   function messageLabelBox(message, relationIndex = null) {
     const geometry = messageGeometry(message);
     if (!geometry) return null;
@@ -495,7 +500,7 @@ function evaluateSequence(sequence, { discoverFixes = false, qualityProfile = se
       relationIndex,
       label: message.label,
       x: geometry.center - width / 2,
-      y: message.y - 20,
+      y: messageLabelTop(message),
       width,
       height: messageLabelHeight,
     };
@@ -993,7 +998,8 @@ function evaluateSequence(sequence, { discoverFixes = false, qualityProfile = se
           .filter(Boolean)
           .sort((a, b) => a.message.y - b.message.y)[0];
         if (!blocker) return;
-        const requiredY = Math.ceil(note.bottom + 22);
+        // fork: clear the blocker's label top wherever messageLabelTop puts it; classic's 20 above the line gives upstream's 22
+        const requiredY = Math.ceil(note.bottom + 2 + blocker.message.y - messageLabelTop(blocker.message));
         const blockerPath = `/messages/${blocker.index}/y`;
         report(`Note on message "${message.label}" wraps to ${lines} (down to y=${bottom}) and reaches message "${blocker.message.label}" at y=${blocker.message.y} — move "${blocker.message.label}" and later messages down so it sits at y=${requiredY} or below, or shorten the note.`, {
           code: 'sequence/note-overlap',
@@ -1384,7 +1390,7 @@ function evaluateSequence(sequence, { discoverFixes = false, qualityProfile = se
   function messageLabel(message, x1, x2) {
     const box = messageLabelBox(message);
     const center = box ? box.x + box.width / 2 : (x1 + x2) / 2;
-    const y = message.y - 10;
+    const y = messageLabelTop(message) + 10;
     const labelW = box?.width || messageLabelWidth(message);
     // A colored line gets a label in the same color, as in the legend swatches.
     // Gray lines (default and return) keep the readable muted text color.

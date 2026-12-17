@@ -9,7 +9,7 @@ import {
 import { shortestOrthogonalGridRoute } from '../shared/route-quality.mjs';
 import { createSpatialGrid } from '../shared/spatial-grid.mjs';
 import {
-  EDGE_LABEL_ASCENT, EDGE_LABEL_HEIGHT, HARD_ROUTE_RHYTHM, stableValueKey, workflowEdgeName,
+  EDGE_LABEL_ASCENT, EDGE_LABEL_HEIGHT, HARD_ROUTE_RHYTHM, READABLE_BOTTOM_CHANNEL_DROP, stableValueKey, workflowEdgeName,
   workflowEdgeStrokeWidth, workflowLabelWidth,
 } from './workflow-layout.mjs';
 import {
@@ -465,7 +465,7 @@ export function createWorkflowRouter(scene, { acceptsFix }) {
         break;
       }
       case 'bottom-channel': {
-        const y = Math.max(from.y + from.height, to.y + to.height) + 32;
+        const y = Math.max(from.y + from.height, to.y + to.height) + READABLE_BOTTOM_CHANNEL_DROP;
         via = [[start[0], y], [end[0], y]];
         break;
       }
@@ -579,7 +579,8 @@ export function createWorkflowRouter(scene, { acceptsFix }) {
         return [[x, start[1]], [x, end[1]]];
       }
       case 'bottom-channel': {
-        const y = edge.channelY ?? Math.max(from.y + from.height, to.y + to.height) + 32;
+        const y = edge.channelY ?? Math.max(from.y + from.height, to.y + to.height)
+          + (workflow.schema_version === 2 ? READABLE_BOTTOM_CHANNEL_DROP : 32);
         return [[start[0], y], [end[0], y]];
       }
       case 'up-channel': {

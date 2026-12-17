@@ -30,6 +30,8 @@ const fragments = [
   ['/* ARCHIFY:FONTS */', 'fonts.css', 0],
   ['/* ARCHIFY:VIEWER_CSS */', viewerCssSources, 4],
   ['/* ARCHIFY:ANALYSIS_ENTRY_CSS */', '../archify/modules/code-analysis/overlay/client/entry.css', 4],
+  // fork: optional so upstream's synthetic-shell tests still assemble; test/fork-style.test.mjs checks the real template has it
+  ['/* ARCHIFY:FORK_CSS */', 'fork.css', 4, true],
   ['/* ARCHIFY:EXPORT */', 'export.js'],
   ['/* ARCHIFY:READER_LAYOUT */', 'reader-layout.js'],
   ['/* ARCHIFY:CHROME_LAYOUT */', 'viewer-chrome-layout.js'],
@@ -60,7 +62,8 @@ function reindent(source, spaces) {
 export function generateViewer({ root = defaultRoot, check = false } = {}) {
   const output = path.join(root, 'archify/assets/template.html');
   let generated = fs.readFileSync(path.join(root, 'viewer/template.source.html'), 'utf8');
-  for (const [marker, files, indent] of fragments) {
+  for (const [marker, files, indent, optional = false] of fragments) {
+    if (optional && !generated.includes(marker)) continue;
     const fileList = Array.isArray(files) ? files : [files];
     const contents = fileList.map((file) => {
       const content = fs.readFileSync(path.join(root, 'viewer', file), 'utf8');

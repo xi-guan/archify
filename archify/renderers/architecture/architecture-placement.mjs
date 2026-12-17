@@ -28,6 +28,9 @@ import {
   scalableComponentText, componentTextFit,
 } from './architecture-composition.mjs';
 import { forRouting, layout } from './architecture-boundaries.mjs';
+import { forkStyle } from '../shared/fork-style.mjs';
+
+const ARCHITECTURE = forkStyle().architecture;
 
 const spanRatioTolerance = 0.0001;
 const routeLengthTolerance = 0.0001;
@@ -358,7 +361,7 @@ export function createPlacementPasses({
           canMove: rect => rect.relation === label.relation, sideOnly: true, requiresSlot,
         } : undefined);
         const placed = candidate.labels[index];
-        const path = prepareCrossingPath(roundedPathSegments(next.points, 8));
+        const path = prepareCrossingPath(roundedPathSegments(next.points, ARCHITECTURE.cornerRadius));
         const halfWidth = routeStrokeWidth(label.relation) / 2;
         if (placed === label || (requiresSlot && !requiresSlot(placed)) || maskCoversArrowhead(placed, ownMarker(candidate, placed))
             || candidate.labels.some(rect => (rect !== placed || blocked || !shorter)
@@ -399,7 +402,7 @@ export function createPlacementPasses({
         ? { ...route, ...updates.get(route.relation).routed } : route);
       const changedRoutes = routes.filter(route => updates.has(route.relation));
       const strokes = changedRoutes.map(({ points, relation }) => ({
-        path: prepareCrossingPath(roundedPathSegments(points, 8)), halfWidth: routeStrokeWidth(relation) / 2,
+        path: prepareCrossingPath(roundedPathSegments(points, ARCHITECTURE.cornerRadius)), halfWidth: routeStrokeWidth(relation) / 2,
       }));
       const coversStroke = rect => strokes.some(({ path, halfWidth }) => drawnPathRectClearance(path, rect, halfWidth) < halfWidth);
       const arrowheads = routeArrowheads(routes);

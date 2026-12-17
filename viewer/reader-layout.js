@@ -272,8 +272,10 @@
         var diagramWidth = Math.max(1, rounded - railShare - chromeMetrics().diagramX);
         // The SVG takes the narrower reading width. With first-screen cards,
         // let the stage follow that SVG's height and leave room for the notes.
+        // fork style enlarges at most 1.25x, so text stays near its authored px
+        var sourceCap = html.hasAttribute('data-fork-style') && viewBox && viewBox.width > 0 ? viewBox.width * 1.25 : 0;
         var automaticWidthCap = measuredHeightFit && viewBox && viewBox.width > 0
-          ? viewBox.width * MAX_AUTOMATIC_SCALE : 0;
+          ? sourceCap || viewBox.width * MAX_AUTOMATIC_SCALE : 0;
         var capped = automaticWidthCap > 0 && diagramWidth > automaticWidthCap;
         if (capped) diagramWidth = automaticWidthCap;
         if (capped && !fitBottomCards()) {
@@ -282,6 +284,7 @@
         } else {
           html.style.removeProperty('--archify-diagram-min-height');
           html.removeAttribute('data-reader-area');
+          if (sourceCap && diagramWidth > sourceCap) diagramWidth = sourceCap;
         }
         if (diagramWidth < Math.max(rounded, shellFloor) - railShare - chromeMetrics().diagramX) {
           html.style.setProperty('--archify-diagram-max-width', diagramWidth + 'px');
@@ -351,13 +354,16 @@
         var mode = null;
         // Notes default below the diagram; the right rail is the reader's
         // opt-in and needs a wide viewport.
-        if (hasCards() && (readPreference(RAIL_PLACEMENT_KEY) !== 'right' || window.innerWidth < RAIL_MIN_VIEWPORT)) {
+        // fork: notes default to an open right rail, so the spare width beside a height-bound diagram holds them
+        var forkRail = html.hasAttribute('data-fork-style');
+        var placement = readPreference(RAIL_PLACEMENT_KEY) || (forkRail ? 'right' : null);
+        if (hasCards() && (placement !== 'right' || window.innerWidth < RAIL_MIN_VIEWPORT)) {
           mode = 'bottom';
         } else if (hasCards()) {
           var fitsReadable = readableMinimumWidth + railExtra <= maxWidth;
           var comfortWidth = labelWidth(RAIL_COMFORT_PRIMARY_PX);
           var comfortable = fitsReadable && (!comfortWidth || comfortWidth + chrome.diagramX + railExtra <= maxWidth);
-          var collapsedPreference = readPreference(RAIL_COLLAPSED_KEY);
+          var collapsedPreference = readPreference(RAIL_COLLAPSED_KEY) || (forkRail ? '0' : null);
           if (collapsedPreference === '1' || (collapsedPreference !== '0' && !comfortable)) mode = 'collapsed';
           else mode = fitsReadable ? 'true' : 'overlay';
         }

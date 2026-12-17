@@ -3,9 +3,10 @@ import { asArray, collectAmbiguousCorridors, collectBorderRuns, collectRouteRhyt
 import { shortestOrthogonalGridRoute } from '../shared/route-quality.mjs';
 import { hasPinnedFlowGeometry } from './joint-label-routing.mjs';
 import { flowStrokeWidth, layout, stageX, diagramAreaTop, nodeGap, rowTops, portSpan } from './dataflow-layout.mjs';
+import { isClassicStyle } from '../shared/fork-style.mjs';
 
 export function createDataflowRouting({
-  dataflow, nodes, viewBox, automaticShowcase, rebalancePorts, probe, getAutomaticSourceSides, stageFrame,
+  dataflow, nodes, viewBox, automaticShowcase, rebalancePorts, probe, getAutomaticSourceSides, stageFrame, getRowSides,
 }) {
     // Seven incoming arrows cannot fit on a 58px box after the corner gutters.
     // Use spare row space around its centre, so clear same-row outputs stay
@@ -141,9 +142,10 @@ export function createDataflowRouting({
       const to = nodes.get(flow.to);
       if (bypass?.flow === flow) return { fromSide: bypass.side, toSide: bypass.side };
       if (bypass?.baseline.routes.has(flow)) return bypass.baseline.routes.get(flow).sides;
+      const channelSide = isClassicStyle() ? null : { 'bottom-channel': 'bottom', 'top-channel': 'top' }[flow.route];
       return {
-        fromSide: chosenSide(flow.fromSide, getAutomaticSourceSides().get(flow) || defaultFromSide(from, to)),
-        toSide: chosenSide(flow.toSide, defaultToSide(from, to)),
+        fromSide: chosenSide(flow.fromSide, channelSide || getAutomaticSourceSides().get(flow) || getRowSides().get(flow)?.from || defaultFromSide(from, to)),
+        toSide: chosenSide(flow.toSide, channelSide || getRowSides().get(flow)?.to || defaultToSide(from, to)),
       };
     }
 
@@ -211,7 +213,17 @@ export function createDataflowRouting({
 
     const resolvedCrossoverFlows = new Set();
     const routable = asArray(dataflow.flows).filter(flow => nodes.has(flow.from) && nodes.has(flow.to));
-    const related = (left, right) => [left.from, left.to].some(id => id === right.from || id === right.to);
+    // fork: a bundled trunk draws one flow over the other, so only identical strokes may share one
+    const sameStroke = (left, right) => isClassicStyle() || authoredCorridor(left) || authoredCorridor(right)
+      || ((left.variant || 'default') === (right.variant || 'default') && flowStrokeWidth(left) === flowStrokeWidth(right));
+    // fork: two lines whose centres run under 4px apart read as one, like the 1px-apart pair a shared endpoint used to excuse
+    const closeRunPx = isClassicStyle() ? 0 : 4;
+    // fork: an authored route keeps the trunk its author chose, as upstream does
+    function authoredCorridor(flow) {
+      return Boolean(flow.via || (flow.route && flow.route !== 'auto') || flow.channelX !== undefined || flow.channelY !== undefined);
+    }
+    const related = (left, right) => sameStroke(left, right)
+      && [left.from, left.to].some(id => id === right.from || id === right.to);
     // A forward-collinear via is interior to the drawn line. Keep the original
     // points for rendering and labelSegment, and merge only for route analysis.
     const crossingSegments = points => segmentsOf(normalizeRoutePoints(points));
@@ -251,6 +263,7 @@ export function createDataflowRouting({
           : [pathFor(other).points];
         return occupied.some(otherPoints => collectAmbiguousCorridors({
           routedRelations: [{ relation: flow, points }, { relation: other, points: otherPoints }],
+          includeSharedEndpoints: (left, right) => !sameStroke(left, right),
         }).length > 0);
       });
     }
@@ -526,6 +539,7 @@ export function createDataflowRouting({
     }
   return {
     pathFor, flowSides, automaticPorts, pathCache, routable, related,
+    sameStroke, closeRunPx,
     crossingSegments, intersectionCount, crosses, length, foldsBack,
     supportsAutomaticCrossover, compactCorridors, intrudesNode, sharesCorridor,
     crossingFlows, readingCost, unrelated, resolvedCrossoverFlows,

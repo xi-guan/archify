@@ -21,6 +21,7 @@ import { availableNodeTextWidth, minimumNodeTextWidth } from '../shared/text-fit
 import { textUnits } from '../shared/utils.mjs';
 import { validateSchema } from '../shared/validator.mjs';
 import {
+  CLASSIC_WORKFLOW_STYLE, WORKFLOW, laneTitle,
   EDGE_LABEL_HEIGHT, GROUP_FRAME_BOTTOM_INSET, GROUP_FRAME_TOP_INSET,
   GROUP_LABEL_BASELINE_OFFSET, GROUP_LABEL_INSET, GROUP_LABEL_MASK_ASCENT, GROUP_LABEL_MASK_H,
   LEGACY_COLUMN_CENTERS, canonicalReadableWorkflow,
@@ -397,7 +398,7 @@ function compileWorkflowInternal({
     for (const [index, lane] of asArray(workflow.lanes).entries()) {
       const y = laneTop(lane.id);
       const height = laneHeight(index);
-      frames.push({ id: `lane-${index}`, label: lane.label, kind: 'lane', x: layout.laneX, y, width: layout.laneW, height, radius: 10 });
+      frames.push({ id: `lane-${index}`, label: lane.label, kind: 'lane', x: layout.laneX, y, width: layout.laneW, height, radius: WORKFLOW.laneRadius });
       if (lane.variant === 'exception') {
         frames.push({ id: `lane-${index}-exception`, label: `${lane.label} exception`, kind: 'exception-lane', x: layout.laneX + 6, y: y + 6, width: layout.laneW - 12, height: height - 12, radius: 8 });
       }
@@ -412,10 +413,10 @@ function compileWorkflowInternal({
         y: laneTop(group.lane) + layout.laneTitleH + GROUP_FRAME_TOP_INSET,
         width: span.width,
         height: workflow.schema_version === 2
-          ? laneHeight(group.lane) - layout.laneTitleH
+          ? laneHeight(group.lane) - layout.laneTitleH - (layout.laneFootH || 0)
             - GROUP_FRAME_TOP_INSET - GROUP_FRAME_BOTTOM_INSET
           : layout.laneH - layout.laneTitleH - 16,
-        radius: 9,
+        radius: WORKFLOW.groupRadius,
       });
     }
     return frames;
@@ -426,13 +427,14 @@ function compileWorkflowInternal({
     for (const [index, lane] of asArray(workflow.lanes).entries()) {
       const prefix = lane.variant === 'exception' ? 'EX' : String(index + 1).padStart(2, '0');
       const label = `${prefix} / ${lane.label}`;
+      const title = laneTitle(workflow);
       obstacles.push({
         kind: 'lane-header',
         id: lane.id,
-        x: layout.laneX + 14,
-        y: laneTop(lane.id) + 12,
-        width: textUnits(label) * 6.2,
-        height: 14,
+        x: layout.laneX + title.x,
+        y: laneTop(lane.id) + title.baseline - 10,
+        width: textUnits(label) * title.charWidth,
+        height: title.height,
       });
     }
     for (const phase of asArray(workflow.phases)) {
@@ -705,11 +707,11 @@ function compileWorkflowInternal({
         y: laneTop(group.lane) + layout.laneTitleH + GROUP_FRAME_TOP_INSET,
         width: span.width,
         height: workflow.schema_version === 2
-          ? laneHeight(group.lane) - layout.laneTitleH
+          ? laneHeight(group.lane) - layout.laneTitleH - (layout.laneFootH || 0)
             - GROUP_FRAME_TOP_INSET - GROUP_FRAME_BOTTOM_INSET
           : layout.laneH - layout.laneTitleH - 16,
       }, `group ${group.id}`);
-      if (workflow.schema_version === 2) {
+      if (workflow.schema_version === 2 || !CLASSIC_WORKFLOW_STYLE) {
         const frameY = laneTop(group.lane) + layout.laneTitleH + GROUP_FRAME_TOP_INSET;
         includeRect(groupCaptionBox(group, span, frameY + GROUP_LABEL_BASELINE_OFFSET), `group ${group.id} label`);
       }

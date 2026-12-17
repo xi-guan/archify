@@ -3,6 +3,7 @@
 // ({x, y, width, height, cx, cy}) in.
 
 import { recordDiagnostic } from './diagnostics.mjs';
+import { edgeWidth, forkStyle } from './fork-style.mjs';
 
 // In degraded mode (no ajv) a type-wrong top-level field reaches the renderer.
 // Coerce non-arrays to [] so the module-level Maps build without throwing and
@@ -741,6 +742,7 @@ export function cleanCrossingProblems({
 export function collectAmbiguousCorridors({
   routedRelations,
   minOverlapPx = 8,
+  nearPx = 0,
   includeSharedEndpoints = () => false,
   includeSharedEndpointCounterflow = () => false,
   allowShortWorkflowTrunks = false,
@@ -777,6 +779,7 @@ export function collectAmbiguousCorridors({
             left.points[leftSegment + 1],
             right.points[rightSegment],
             right.points[rightSegment + 1],
+            nearPx,
           );
           if (!overlap || overlap.length + 0.0001 < minOverlapPx) continue;
           if (allowShortWorkflowTrunks && shortWorkflowTrunk(left, right, leftSegment, rightSegment, overlap.length)) continue;
@@ -803,6 +806,7 @@ export function collectAmbiguousCorridors({
               overlapLength: overlap.length,
               overlapStart: overlap.start,
               overlapEnd: overlap.end,
+              gapPx: overlap.gap,
             };
           }
         }
@@ -817,7 +821,7 @@ function shortWorkflowTrunk(left, right, leftSegment, rightSegment, length) {
   if (length > 24 + 0.0001) return false;
   const a = left.relation, b = right.relation;
   const variant = (edge) => edge.variant || 'default';
-  const width = (edge) => edge.width || (variant(edge) === 'emphasis' ? 1.8 : 1.4);
+  const width = (edge) => edgeWidth(edge, forkStyle().workflow.edgeWidth);
   if (variant(a) !== variant(b) || width(a) !== width(b) || (a.role || '') !== (b.role || '')) return false;
   const same = (p, q) => Math.abs(p[0] - q[0]) < 0.0001 && Math.abs(p[1] - q[1]) < 0.0001;
   const source = left.sourceEndpoint !== false && right.sourceEndpoint !== false
@@ -832,7 +836,8 @@ function shortWorkflowTrunk(left, right, leftSegment, rightSegment, length) {
   return (q[0] - p[0]) * (s[0] - r[0]) + (q[1] - p[1]) * (s[1] - r[1]) > 0;
 }
 
-// Bundled arrow markers are 7 stroke-widths across the direction of travel.
+// Bundled arrow markers are 7 units across the direction of travel; the bound
+// still grows with heavier authored strokes so their spacing stays unchanged.
 // Callers select the automatic routes they own; explicit junctions are preserved,
 // and relations on one junction ending at the same state share a merged drop.
 export function collectArrowheadCollisions({ routedRelations, allowShortWorkflowTrunks = false }) {
@@ -846,7 +851,7 @@ export function collectArrowheadCollisions({ routedRelations, allowShortWorkflow
     const vertical = Math.abs(tip[0] - previous[0]) < 0.0001;
     const axis = vertical ? 0 : 1;
     const direction = Math.sign(tip[1 - axis] - previous[1 - axis]);
-    const halfWidth = 3.5 * (entry.relation.width || (entry.relation.variant === 'emphasis' ? 1.8 : 1.5));
+    const halfWidth = 3.5 * Math.max(forkStyle().minimumArrowheadWidth, edgeWidth(entry.relation, forkStyle().arrowheadEdgeWidth));
     const key = `${entry.relation.to}\u0000${axis}\u0000${direction}`;
     const siblings = incoming.get(key) || [];
     const current = { ...entry, tip, halfWidth };
@@ -881,6 +886,7 @@ export function cleanAmbiguousCorridorProblems({
   profileIsAuthoritative = false,
   routeHint = 'adjust route/via or channel coordinates so the relationships use separate corridors',
   minOverlapPx = 8,
+  nearPx = 0,
   includeSharedEndpoints = () => false,
   includeSharedEndpointCounterflow = () => false,
   allowShortWorkflowTrunks = false,
@@ -890,7 +896,7 @@ export function cleanAmbiguousCorridorProblems({
   if (severity === 'warning' && !allowShortWorkflowTrunks) return [];
   const routedRelations = collectEligibleRoutedRelations({ relations, endpointIds, pathFor });
 
-  return collectAmbiguousCorridors({ routedRelations, minOverlapPx, includeSharedEndpoints, includeSharedEndpointCounterflow, allowShortWorkflowTrunks }).map((hit) => {
+  return collectAmbiguousCorridors({ routedRelations, minOverlapPx, nearPx, includeSharedEndpoints, includeSharedEndpointCounterflow, allowShortWorkflowTrunks }).map((hit) => {
     const describe = ({ relation, relationIndex }) => {
       const id = relation.id ? ` id "${relation.id}"` : '';
       return `${relationCollection}[${relationIndex}]${id} "${relation.from}" -> "${relation.to}"`;
@@ -899,9 +905,13 @@ export function cleanAmbiguousCorridorProblems({
     const from = hit.overlapStart.map((value) => Math.round(value * 10) / 10).join(', ');
     const to = hit.overlapEnd.map((value) => Math.round(value * 10) / 10).join(', ');
     const hint = rePlanHint([hit.left.relation, hit.right.relation], routeHint);
-    const message = `[composition/ambiguous-corridor] ${severity === 'error' ? 'showcase' : 'standard'} ${diagramType} ${describe(hit.left)} shares a ${length}px corridor with ${describe(hit.right)} at [${from}] -> [${to}] (segments ${hit.leftSegment} and ${hit.rightSegment}; minimum ${minOverlapPx}px) — ${hint}.`;
+    // fork: a run beside another line, not on it, gets its own code so a renderer can tell the two apart
+    const beside = hit.gapPx > 0.0001;
+    const code = beside ? 'composition/close-parallel-run' : 'composition/ambiguous-corridor';
+    const shares = beside ? `runs ${length}px within ${Math.round(hit.gapPx * 10) / 10}px of` : `shares a ${length}px corridor with`;
+    const message = `[${code}] ${severity === 'error' ? 'showcase' : 'standard'} ${diagramType} ${describe(hit.left)} ${shares} ${describe(hit.right)} at [${from}] -> [${to}] (segments ${hit.leftSegment} and ${hit.rightSegment}; minimum ${minOverlapPx}px${beside ? `, lines under ${nearPx}px apart read as one` : ''}) — ${hint}.`;
     onDiagnostic({
-      code: 'composition/ambiguous-corridor',
+      code,
       severity,
       message,
       subject: relationshipSubject(diagramType, relationCollection, hit.left.relationIndex, hit.left.relation),
@@ -1451,14 +1461,16 @@ function mergeBorderOverlaps(overlaps, border) {
   }));
 }
 
-function collinearAxisOverlap(a, b, c, d) {
+// fork: nearPx also counts parallel runs closer than it, which read as one line
+function collinearAxisOverlap(a, b, c, d, nearPx = 0) {
   const epsilon = 0.0001;
+  const apart = Math.max(epsilon, nearPx - epsilon);
   const horizontal = Math.abs(a[1] - b[1]) <= epsilon
     && Math.abs(c[1] - d[1]) <= epsilon
-    && Math.abs(a[1] - c[1]) <= epsilon;
+    && Math.abs(a[1] - c[1]) <= apart;
   const vertical = Math.abs(a[0] - b[0]) <= epsilon
     && Math.abs(c[0] - d[0]) <= epsilon
-    && Math.abs(a[0] - c[0]) <= epsilon;
+    && Math.abs(a[0] - c[0]) <= apart;
   if (!horizontal && !vertical) return null;
   const axis = horizontal ? 0 : 1;
   const low = Math.max(Math.min(a[axis], b[axis]), Math.min(c[axis], d[axis]));
@@ -1469,6 +1481,7 @@ function collinearAxisOverlap(a, b, c, d) {
     length: high - low,
     start: horizontal ? [low, fixed] : [fixed, low],
     end: horizontal ? [high, fixed] : [fixed, high],
+    gap: horizontal ? Math.abs(a[1] - c[1]) : Math.abs(a[0] - c[0]),
   };
 }
 

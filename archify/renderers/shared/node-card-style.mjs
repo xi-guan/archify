@@ -1,6 +1,8 @@
 // Shared card styling for the architecture and workflow renderers. Every
 // preset gets the cleaner cards and label chips; blueprint keeps its drafting
 // dash patterns and square corners.
+import { forkCardCss } from './fork-style.mjs';
+
 const TONES = ['frontend', 'backend', 'database', 'cloud', 'security', 'messagebus', 'external'];
 
 export const NODE_CARD_ATTR = 'data-node-ui=""';
@@ -28,5 +30,5 @@ ${TONES.map((tone) => `          ${dark} ${node}.c-${tone} { fill: color-mix(in 
           ${all} ${edgeLabel} { rx: 7px; stroke: var(--lane-stroke); stroke-width: .75px; }
           ${blueprint} :is(${frameLabel}, ${edgeLabel}, .phase-chip) { rx: 2px; }
           ${editorial} :is(${frameLabel}, ${edgeLabel}, .phase-chip) { rx: 3px; }
-        </style>`;
+${forkCardCss(all, node)}        </style>`;
 }

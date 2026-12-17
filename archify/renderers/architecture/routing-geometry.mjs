@@ -1,6 +1,7 @@
 import { polylineSegments, segmentRectClearanceWithin } from '../shared/geometry.mjs';
 import { textUnits } from '../shared/utils.mjs';
 import { changeEdgeLabelExtraWidth } from '../shared/change-marks.mjs';
+import { edgeWidth, forkStyle } from '../shared/fork-style.mjs';
 
 export function withCoordinate(point, axis, value) {
   return axis ? [point[0], value] : [value, point[1]];
@@ -72,7 +73,7 @@ export function reciprocalPair(left, right) {
 }
 
 export function routeStrokeWidth(relation) {
-  return relation.width || (relation.variant === 'emphasis' ? 1.8 : 1.5);
+  return edgeWidth(relation, forkStyle().architecture.edgeWidth);
 }
 
 export function pinnedLabelClearance(conn) {

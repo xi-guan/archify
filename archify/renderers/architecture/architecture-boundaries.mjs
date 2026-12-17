@@ -4,6 +4,9 @@ import { textUnits } from '../shared/utils.mjs';
 import { legendFootprint } from '../shared/legend.mjs';
 import { changeFrameBadgeWidth } from '../shared/change-marks.mjs';
 import { minimumReadableSourceTextPx } from '../shared/desktop-readability.mjs';
+import { forkStyle } from '../shared/fork-style.mjs';
+
+const ARCHITECTURE = forkStyle().architecture;
 
 export function rectContains(outer, inner) {
   const epsilon = 1e-9;
@@ -64,7 +67,7 @@ function horizontalOverlap(left, right) {
 
 export const forRouting = boundaries => boundaries.map(boundary => ({
   ...boundary,
-  radius: boundary.kind === 'security-group' ? 8 : 12,
+  radius: ARCHITECTURE.frameRadius(boundary.kind),
 }));
 
 export function createBoundaryLayout({

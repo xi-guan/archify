@@ -1,4 +1,5 @@
 import { escapeHtml as esc, resolveLocale, translateMessage } from './i18n.mjs';
+import { forkStyle } from './fork-style.mjs';
 
 // Accessible name for the generated diagram SVG.
 export function svgRootAttrs(meta, explicitQualityProfile, envQualityProfile = process.env.ARCHIFY_QUALITY_PROFILE) {
@@ -17,7 +18,10 @@ export function svgRootAttrs(meta, explicitQualityProfile, envQualityProfile = p
   const requestedProfile = explicitQualityProfile || envQualityProfile || meta.quality_profile;
   const qualityProfile = requestedProfile === 'showcase' ? 'showcase' : 'standard';
   const advisory = requestedProfile ? '' : ' data-quality-gates="advisory"';
-  return `role="img" lang="${esc(resolveLocale(meta.locale))}" aria-labelledby="archify-diagram-title archify-diagram-description"${animation}${preset}${engineeringProfile}${parentHref} data-quality-profile="${esc(qualityProfile)}"${advisory}`;
+  const name = forkStyle().nativeTooltips
+    ? 'aria-labelledby="archify-diagram-title archify-diagram-description"'
+    : `aria-label="${esc(meta.title)}" aria-describedby="archify-diagram-description"`;
+  return `role="img" lang="${esc(resolveLocale(meta.locale))}" ${name}${animation}${preset}${engineeringProfile}${parentHref} data-quality-profile="${esc(qualityProfile)}"${advisory}`;
 }
 
 // Keep the accessible name inside the SVG so it survives standalone SVG
@@ -25,7 +29,8 @@ export function svgRootAttrs(meta, explicitQualityProfile, envQualityProfile = p
 // artifact intentionally contains one primary diagram SVG.
 export function svgAccessibleText(meta, kind) {
   const description = meta.subtitle || translateMessage(meta.locale, `diagram.description.${kind}`);
-  return `        <title id="archify-diagram-title">${esc(meta.title)}</title>\n        <desc id="archify-diagram-description">${esc(description)}</desc>`;
+  const title = forkStyle().nativeTooltips ? `        <title id="archify-diagram-title">${esc(meta.title)}</title>\n` : '';
+  return `${title}        <desc id="archify-diagram-description">${esc(description)}</desc>`;
 }
 
 export function animateAttr(meta, kind, step) {
@@ -148,6 +153,7 @@ export function focusNodeAttrs(id, label, metadata = {}, locale) {
 // Native SVG titles preserve a compact details-on-demand fallback when the
 // canonical SVG is embedded inline outside the full Archify viewer.
 export function focusNodeTitle(label, metadata = {}) {
+  if (!forkStyle().nativeTooltips) return '';
   const parts = [label, metadata.sublabel, metadata.context, metadata.tag, metadata.brand]
     .filter((value) => value !== undefined && value !== null && String(value).trim() !== '');
   return `<title>${esc(parts.join(' · '))}</title>`;

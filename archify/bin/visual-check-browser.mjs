@@ -282,8 +282,11 @@ export function chromeVisualBrowserArgs(profileRoot, {
   const args = [
     '--headless=new',
     '--remote-debugging-pipe',
+    // fork: macOS Chromium copies its app on every launch and a killed browser leaves the copy behind
+    '--disable-features=MacAppCodeSignClone',
     '--disable-gpu',
     '--hide-scrollbars',
+    '--mute-audio',
     '--disable-background-networking',
     '--disable-component-update',
     '--disable-default-apps',

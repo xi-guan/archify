@@ -22,6 +22,9 @@ import { paintedRouteStrokeWidth } from '../shared/route-proposal-clearance.mjs'
 import { minimumNodeTextWidth, fittedNodeFontSize } from '../shared/text-fit.mjs';
 import { brandLabelFitWidth } from '../shared/brand-marks.mjs';
 import { layout, rectContains, forRouting } from './architecture-boundaries.mjs';
+import { forkStyle } from '../shared/fork-style.mjs';
+
+const ARCHITECTURE = forkStyle().architecture;
 
 export const componentTextFit = {
   titleCornerClearance: 40,
@@ -54,7 +57,7 @@ export function routeMarkerScale(points, stroke) {
   // Preserve the marker's aspect ratio. Reserve 60% of the drawn approach
   // for the shaft and limit the full triangle to 24 × 16.8 SVG units.
   if (!lastLeg || lastLeg - 8 >= 25 * maxScale) return maxScale;
-  const last = roundedPathSegments(points, 8).findLast(({ start, end }) =>
+  const last = roundedPathSegments(points, ARCHITECTURE.cornerRadius).findLast(({ start, end }) =>
     start[0] !== end[0] || start[1] !== end[1]);
   return Math.min(maxScale, Math.hypot(last.end[0] - last.start[0], last.end[1] - last.start[1]) / 25);
 }
@@ -113,7 +116,7 @@ export function labelFitsShaft(rect, slot) {
 
 export function roundedRoutePaths(routes) {
   return new Map(routes.map(({ relationIndex, points }) =>
-    [relationIndex, prepareCrossingPath(roundedPathSegments(points, 8))]));
+    [relationIndex, prepareCrossingPath(roundedPathSegments(points, ARCHITECTURE.cornerRadius))]));
 }
 
 export function labelProblems({ routes, labels, titles, viewBox, boxes, protectedEndpoints, arrowheads }, ownershipMargin = 0,
@@ -307,7 +310,7 @@ export function pinnedLabelsPreserved(before, after, { preserveOwnership = false
   const pinnedClearanceTolerance = 0.0001;
   const nextLabels = new Map(after.labels.map(label => [label.relation, label]));
   const paths = scene => new Map(scene.routes.map(({ relation, points }) =>
-    [relation, prepareCrossingPath(roundedPathSegments(points, 8))]));
+    [relation, prepareCrossingPath(roundedPathSegments(points, ARCHITECTURE.cornerRadius))]));
   const oldPaths = paths(before);
   const newPaths = paths(after);
   return before.labels.every(label => {
@@ -559,7 +562,7 @@ export function createArchitectureComposition({
     const arrowheads = scene.arrowheads.length ? scene.arrowheads : routeArrowheads(scene.routes);
     const frameOutlines = repairFixedCanvas ? forRouting(scene.titles.boundaries).map(frameOutline) : [];
     const strokes = scene.routes.map(({ points, relation, relationIndex }) => {
-      const path = prepareCrossingPath(roundedPathSegments(points, 8));
+      const path = prepareCrossingPath(roundedPathSegments(points, ARCHITECTURE.cornerRadius));
       return { path, relationIndex, corners: { ...path, segments: path.segments.filter(segment => segment.control) },
         halfWidth: routeStrokeWidth(relation) / 2 };
     });

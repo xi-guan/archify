@@ -17,7 +17,7 @@ export { NODE_WIDTH_CODES, STAGE_WIDTH_CODE, HORIZONTAL_BOUNDS_CODE, VERTICAL_BO
 
 export function createDataflowValidation({
   dataflow, nodes, viewBox, qualityProfile, contextFontMinimum, minimumNodeHeight,
-  verifyNodeRowEdit, getNodeEditGeometry, measureStageHeader, pathFor, flowSides, resolvedCrossoverFlows,  getResolvedLabelRects, getCompositionFrames,
+  verifyNodeRowEdit, getNodeEditGeometry, measureStageHeader, pathFor, flowSides, resolvedCrossoverFlows,  getResolvedLabelRects, getCompositionFrames, sameStroke, closeRunPx,
 }) {
     function validateDataflow() {
       const problems = [];
@@ -366,6 +366,7 @@ export function createDataflowValidation({
         relationCollection: 'flows',
         profile: dataflow.meta?.quality_profile,
         mergeForwardCollinearWaypoints: true,
+        includeSharedEndpoints: (left, right) => !sameStroke(left, right),
         crossingResolved: (left, right) => resolvedCrossoverFlows.has(left) && resolvedCrossoverFlows.has(right),
         routeHint: 'adjust route/via or channelX/channelY so the flows use separate stage corridors'
       }));
@@ -376,6 +377,8 @@ export function createDataflowValidation({
         diagramType: 'dataflow',
         relationCollection: 'flows',
         profile: dataflow.meta?.quality_profile,
+        nearPx: closeRunPx,
+        includeSharedEndpoints: (left, right) => !sameStroke(left, right),
         routeHint: 'adjust route/via or channelX/channelY so unrelated flows do not visually merge'
       }));
       problems.push(...cleanBorderRunProblems({

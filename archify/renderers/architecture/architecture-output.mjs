@@ -45,6 +45,9 @@ import {
   arrowClassMap,
   edgeLabelAccent,
 } from '../shared/geometry.mjs';
+import { forkStyle } from '../shared/fork-style.mjs';
+
+const ARCHITECTURE = forkStyle().architecture;
 
 export function createArchitectureOutput({
   arch, auto, composition, components, connections, labelBoxes, pathFor,
@@ -98,13 +101,13 @@ export function createArchitectureOutput({
 
   function renderBoundaryFrame(b, index) {
     const cls = b.kind === 'security-group' ? 'c-security-group' : 'c-region';
-    const rx = b.kind === 'security-group' ? 8 : 12;
+    const rx = ARCHITECTURE.frameRadius(b.kind);
     return `        <rect data-graph-role="structural-frame" data-composition-frame-kind="${esc(b.kind || 'boundary')}" data-composition-frame-id="${index}" data-composition-frame-label="${esc(b.label)}"${changeFrameAttrs(changeReview, b)} x="${b.x}" y="${b.y}" width="${b.width}" height="${b.height}" rx="${rx}" class="${cls}" stroke-width="1"/>`;
   }
 
   function renderBoundaryLabel(b, index) {
     const labelCls = b.kind === 'security-group' ? 't-security' : 't-cloud';
-    const rx = b.kind === 'security-group' ? 8 : 12;
+    const rx = ARCHITECTURE.frameRadius(b.kind);
     const badge = renderChangeBadge(b, frameChangeBadgePos(b.title, {
       maxRight: b.x + b.width - layout.boundaryLabelFrameInset,
       fallback: nodeChangeBadgePos(b, { rx }),
@@ -186,13 +189,13 @@ export function createArchitectureOutput({
       hasSub && centredTextBox(c.x + rows.sublabel.x, c.y + rows.sublabel.y, rows.sublabel.font, c.sublabel),
       rows.tag && centredTextBox(c.x + rows.tag.x, c.y + rows.tag.y, rows.tag.font, c.tag),
     ];
-    const badgePosition = nodeChangeBadgePos({ ...c, y: badgeY }, { rx: 8, rightInset: brand ? 26 : 0, avoid: badgeY === c.y ? textBoxes : null });
+    const badgePosition = nodeChangeBadgePos({ ...c, y: badgeY }, { rx: ARCHITECTURE.cardRadius, rightInset: brand ? 26 : 0, avoid: badgeY === c.y ? textBoxes : null });
     const changeBadge = renderChangeBadge(c, badgePosition);
     const badge = changeBadge ? `\n          ${changeBadge}` : '';
     return wrapSingleChildAnchor(`        <g ${focusNodeAttrs(c.id, c.label, passport, arch.meta.locale)}${changeNodeAttrs(changeReview, c)}>
           ${focusNodeTitle(c.label, passport)}
-          <rect x="${c.x}" y="${c.y}" width="${c.width}" height="${c.height}" rx="8" class="c-mask"/>
-          <rect x="${c.x}" y="${c.y}" width="${c.width}" height="${c.height}" rx="8" class="${fill}"${animateAttr(arch.meta, 'node', componentSteps.get(c.id))} stroke-width="1.5"/>
+          <rect x="${c.x}" y="${c.y}" width="${c.width}" height="${c.height}" rx="${ARCHITECTURE.cardRadius}" class="c-mask"/>
+          <rect x="${c.x}" y="${c.y}" width="${c.width}" height="${c.height}" rx="${ARCHITECTURE.cardRadius}" class="${fill}"${animateAttr(arch.meta, 'node', componentSteps.get(c.id))} stroke-width="1.5"/>
           ${renderSemanticSigil(c.type, { icon: c.icon, x: c.x + 6, y: c.y + 6 })}${brand ? `\n          ${brand}` : ''}
           <text data-node-label=""${hasSub && !compact ? ' data-detail-anchor=""' : ''} x="${c.x + rows.title.x}" y="${c.y + rows.title.y}" class="t-primary" font-size="${rows.title.font}" font-weight="600" text-anchor="middle">${esc(c.label)}</text>${sub}${tag}${mark}${badge}
         </g>`, drilldowns);

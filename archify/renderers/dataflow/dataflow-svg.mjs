@@ -1,4 +1,4 @@
-import { esc, renderDefinitions, renderSemanticSigil } from '../shared/utils.mjs';
+import { esc, isClassicStyle, renderDefinitions, renderSemanticSigil } from '../shared/utils.mjs';
 import { animateAttr, focusEdgeAttrs, focusNodeAttrs, focusNodeTitle, renderDrilldownMark, resolveNodeDrilldowns, wrapSingleChildAnchor, svgAccessibleText, svgRootAttrs } from '../shared/svg-semantics.mjs';
 import { resolveLegend, renderLegend as renderResolvedLegend, legendFootprint } from '../shared/legend.mjs';
 import { availableNodeTextWidth, fittedNodeFontSize, minimumNodeTextWidth, nodeLabelLayout } from '../shared/text-fit.mjs';
@@ -143,13 +143,24 @@ ${edge}
       const text = lines
         ? lines.map((line, i) => `<tspan x="${lx}" dy="${i ? 11 : 0}">${i === 0 ? prefix : ''}${esc(line)}</tspan>`).join('')
         : `${prefix}${esc(flow.label)}`;
+      // fork: the plate keeps room for this line, so hiding it below full zoom leaves the label floating
+      const classificationDetail = isClassicStyle() ? ' data-detail="fine"' : '';
       const classification = flow.classification
-        ? `\n        <text data-detail="fine" x="${lx}" y="${ly + 11 * (lines?.length || 1)}" class="t-dim" font-size="7" text-anchor="middle">${esc(flow.classification)}</text>`
+        ? `\n        <text${classificationDetail} x="${lx}" y="${ly + 11 * (lines?.length || 1)}" class="t-dim" font-size="7" text-anchor="middle">${esc(flow.classification)}</text>`
         : '';
       return `        <g data-detail="context" ${focusEdgeAttrs(flow.from, flow.to, flow.label, index, flow.id)}${changeEdgeAttrs(changeReview, flow)}>
           <rect x="${x}" y="${y}" width="${width}" height="${height}" rx="4" class="c-mask"/>
           <text x="${lx}" y="${ly}" class="${edgeLabelAccent(flow.variant)}" font-size="8" text-anchor="middle">${text}</text>${classification}
         </g>`;
+    }
+
+    // fork: label plates are see-through, so this cut hides only the flow lines under them and stage borders stay whole
+    function renderLabelCut() {
+      const holes = asArray(dataflow.flows).map((flow) => {
+        const { x, y, width, height } = flowLabelMask(flow, resolvedLabelRects.find(rect => rect.relation === flow));
+        return `<rect x="${x}" y="${y}" width="${width}" height="${height}" rx="4" fill="#000"/>`;
+      });
+      return `\n        <defs><mask id="fork-label-cut" maskUnits="userSpaceOnUse" x="0" y="0" width="${viewBox[0]}" height="${viewBox[1]}"><rect width="${viewBox[0]}" height="${viewBox[1]}" fill="#fff"/>${holes.join('')}</mask></defs>`;
     }
 
     const LEGEND_CATALOG = [
@@ -219,9 +230,11 @@ ${edge}
       // ratio, so without intrinsic-height the desktop Reader can neither narrow
       // nor scroll it and every default dataflow fails the browser gate.
       const readerFit = dataflow.meta?.viewBox ? '' : ' data-reader-fit="intrinsic-height"';
+      // fork: one mask on the group, since a mask per line re-rasterizes the canvas for every moving light each frame
+      const flowPaths = asArray(dataflow.flows).map(renderFlowPath).join('\n');
       return `      <svg viewBox="0 0 ${viewBox[0]} ${viewBox[1]}"${readerFit} ${svgRootAttrs(dataflow.meta)} data-motion-choreography="stream">
 ${svgAccessibleText(dataflow.meta, 'dataflow')}
-${renderDefinitions(changeMarkers)}
+${renderDefinitions(changeMarkers)}${isClassicStyle() ? '' : renderLabelCut()}
 
         <!-- Background Grid -->
         <rect width="100%" height="100%" fill="url(#grid)" />
@@ -230,7 +243,7 @@ ${renderDefinitions(changeMarkers)}
 ${dataflow.stages.map(renderStage).join('\n\n')}
 
         <!-- Flow paths -->
-${asArray(dataflow.flows).map(renderFlowPath).join('\n')}
+${isClassicStyle() ? flowPaths : `        <g mask="url(#fork-label-cut)">\n${flowPaths}\n        </g>`}
 
         <!-- Nodes -->
 ${[...nodes.values()].map(renderNode).join('\n\n')}

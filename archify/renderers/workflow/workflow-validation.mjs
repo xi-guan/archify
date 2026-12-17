@@ -11,6 +11,7 @@ import {
 import { availableNodeTextWidth, minimumNodeTextWidth } from '../shared/text-fit.mjs';
 import { textUnits } from '../shared/utils.mjs';
 import {
+  CLASSIC_WORKFLOW_STYLE, TIDY_CARD, tidySublabelFits,
   HARD_ROUTE_RHYTHM, automaticNodeWidth, automaticStackGap, measureWorkflowNodeText,
   stableCompare, verticalIntervalsOverlap, workflowEdgeName, workflowEdgeStrokeWidth,
 } from './workflow-layout.mjs';
@@ -887,8 +888,11 @@ export function createWorkflowValidation(scene, router, {
   function validateReadableNodeText() {
     const diagnostics = [];
     const minimum = readableSublabelMinimum();
+    const tidy = workflow.schema_version === 2 && !CLASSIC_WORKFLOW_STYLE;
     for (const node of nodes.values()) {
       if (!node.sublabel) continue;
+      // fork cards wrap the sublabel to two full-size lines before shrinking it
+      if (tidy && minimum <= TIDY_CARD.sub && tidySublabelFits(node.sublabel, node.width - TIDY_CARD.textX - TIDY_CARD.padRight)) continue;
       const maximumCanvasWidth = Math.floor(DESKTOP_READER_DIAGRAM_WIDTH
         * nodeTextFit.sublabelPreferred / MIN_PROJECTED_NODE_TEXT_PX);
       const fontBudgetExceeded = minimum > nodeTextFit.sublabelPreferred;

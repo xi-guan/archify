@@ -26,6 +26,9 @@ import {
   pinnedLabelsPreserved, hasAutomaticRouteGeometry,
 } from './architecture-composition.mjs';
 import { rectContains } from './architecture-boundaries.mjs';
+import { forkStyle } from '../shared/fork-style.mjs';
+
+const ARCHITECTURE = forkStyle().architecture;
 
 const minimumConnectionDistance = 24;
 const repairLimits = {
@@ -70,7 +73,7 @@ export function createArchitectureValidator({
       ...boundary,
       id: boundary.id || index,
       kind: boundary.kind || 'boundary',
-      radius: boundary.kind === 'security-group' ? 8 : 12,
+      radius: ARCHITECTURE.frameRadius(boundary.kind),
     }));
     const problems = [];
     const diagnostics = [];
@@ -676,7 +679,7 @@ export function createArchitectureValidator({
       relationCollection: 'connections',
       profile: arch.meta?.quality_profile,
       includeSharedEndpoints: () => true,
-      visiblePathFor: ({ points }) => prepareCrossingPath(roundedPathSegments(points, 8)),
+      visiblePathFor: ({ points }) => prepareCrossingPath(roundedPathSegments(points, ARCHITECTURE.cornerRadius)),
       visibleCrossingFor: (left, right) => visibleCrossings(left, right, 1)[0],
       // Automatic architecture routes render with an opaque crossover halo.
       // That makes a proper X visually unambiguous while explicit authored
@@ -795,7 +798,7 @@ export function createArchitectureValidator({
             }
           }
         }
-        const ownPath = probeLabel && prepareCrossingPath(roundedPathSegments(points, 8));
+        const ownPath = probeLabel && prepareCrossingPath(roundedPathSegments(points, ARCHITECTURE.cornerRadius));
         const minimumOwnClearance = Math.max(2, routeStrokeWidth(relation) / 2);
         const labelCandidateFits = candidate => {
           if (!probeLabel || (labelAtChangesScene && (!probeScene || remainingLabelRouteProbes === 0))) return false;

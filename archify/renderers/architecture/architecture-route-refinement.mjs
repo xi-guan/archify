@@ -13,6 +13,9 @@ import {
   refitBoxesToMargin, betterScore, pinnedLabelsPreserved, preservesLabels, meetsDesktopTextFloor,
   frameEnclosures,
 } from './architecture-composition.mjs';
+import { forkStyle } from '../shared/fork-style.mjs';
+
+const ARCHITECTURE = forkStyle().architecture;
 
 export function createRouteRefinements({
   whollyInferred, connections, auto, sceneValidationDiagnostics, validatesCandidateScene, state,
@@ -240,7 +243,7 @@ export function createRouteRefinements({
   function routesObscuringPinnedLabels(scene, pins) {
     return scene.routes.flatMap(({ relation, points }) => {
       if (!hasAutomaticRouteGeometry(relation)) return [];
-      const path = prepareCrossingPath(roundedPathSegments(points, 8));
+      const path = prepareCrossingPath(roundedPathSegments(points, ARCHITECTURE.cornerRadius));
       const clearance = pinnedLabelClearance(relation);
       const blocked = pins.filter(pin => pin.relation !== relation
         && drawnPathViolatesClearance(path, pin, clearance));
@@ -331,7 +334,7 @@ export function createRouteRefinements({
     // attached to their labels and preserving the rest of the label checks.
     const detachedPins = new Set(pins.filter(pin => {
       const { points } = initialRouter.pathFor(pin.relation);
-      return drawnPathRectClearance(prepareCrossingPath(roundedPathSegments(points, 8)), pin, 20) > 20;
+      return drawnPathRectClearance(prepareCrossingPath(roundedPathSegments(points, ARCHITECTURE.cornerRadius)), pin, 20) > 20;
     }).map(pin => String(pin.relationIndex)));
     const translationAttemptLimit = 8;
     for (const [dx, dy] of pinnedLabelTranslations(blockedRoutes)) {

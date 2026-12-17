@@ -17,7 +17,7 @@ export function improveReadability(resolvedRoutes, {
   pathCache, selectedSides, planningMetrics, state,
   options: {
     interiorSegmentPx, microSegmentPx, labelRectFor, countSharedEndpointCrossings, preferredCandidates,
-    readabilityBottomMargin, repairAutomaticPorts, spreadLanes, separateRuns, acceptSimplification,
+    readabilityBottomMargin, repairAutomaticPorts, spreadLanes, separateRuns, acceptSimplification, cornerRadius,
   },
   operations: {
     routeClearsReservedLabels, routeMeetsCompositionFloors, portSpacing, inferredConnectionSides,
@@ -92,7 +92,7 @@ export function improveReadability(resolvedRoutes, {
           const end = [...geometry.end];
           start[axis] = lane;
           end[axis] = lane;
-          return { points: [start, end], d: roundedPath([start, end], 8) };
+          return { points: [start, end], d: roundedPath([start, end], cornerRadius) };
         };
         const pairSides = (relation) => (relation === conn ? firstSides
           : relation === second.conn ? secondSides : selectedSides.get(relation));
@@ -239,7 +239,7 @@ export function improveReadability(resolvedRoutes, {
       for (const entry of group) {
         const { conn, points, sides, labelAt } = byConnection.get(entry.conn);
         entry.points = points;
-        cachePath(conn, { points, d: roundedPath(points, 8), ...(labelAt ? { labelAt } : {}) }, sides);
+        cachePath(conn, { points, d: roundedPath(points, cornerRadius), ...(labelAt ? { labelAt } : {}) }, sides);
         jointlyImproved.add(conn);
       }
       state.reservedLabels = labels;
@@ -307,7 +307,7 @@ export function improveReadability(resolvedRoutes, {
             const turn = [...point];
             turn[axis] = geometry.end[axis];
             const points = normalizeRoutePoints([...entry.points.slice(0, index + 1), turn, geometry.end]);
-            candidates.push({ points, d: roundedPath(points, 8) });
+            candidates.push({ points, d: roundedPath(points, cornerRadius) });
           }
         }
         for (const routed of candidates) {
@@ -372,7 +372,7 @@ export function improveReadability(resolvedRoutes, {
         const points = [[...start], [...end]];
         points[0][axis] = lane;
         points[1][axis] = lane;
-        const routed = { conn, points, d: roundedPath(points, 8) };
+        const routed = { conn, points, d: roundedPath(points, cornerRadius) };
         if (!points.every(withinScene)
             || !endpointSlotsClear([routed], others, sidesOf)
             || !routeIsClear(conn, routed, geometry, others)
@@ -563,7 +563,7 @@ export function improveReadability(resolvedRoutes, {
       }
       if (!best) continue;
       const { points, sides, rect } = best;
-      const routed = { points, d: roundedPath(points, 8), ...(rect ? { labelAt: [rect.lx, rect.ly] } : {}) };
+      const routed = { points, d: roundedPath(points, cornerRadius), ...(rect ? { labelAt: [rect.lx, rect.ly] } : {}) };
       if (acceptSimplification && connections.some(connection => connection.label)
           && !acceptSimplification(other => pathCache.get(other), other => other === conn ? routed : pathCache.get(other))) {
         planningMetrics.residualLabelRejectionCount += 1;
@@ -645,7 +645,7 @@ export function improveReadability(resolvedRoutes, {
           });
           if (!clear) continue;
           candidates.forEach(({ conn, points }, entryIndex) => {
-            cachePath(conn, { points, d: roundedPath(points, 8) }, selectedSides.get(conn));
+            cachePath(conn, { points, d: roundedPath(points, cornerRadius) }, selectedSides.get(conn));
             entries[entryIndex].points = points;
           });
           state.reservedLabels = labels;
@@ -707,7 +707,7 @@ export function improveReadability(resolvedRoutes, {
             || others.some(other => crossingPoints(next, other) > crossingPoints(points, other))) continue;
         const rect = labelRectFor?.(conn, next, { routes: [...others.map(other => other.points), next], labels: labels.map(label => label.rect) });
         if (!labelClears(rect, conn, others, labels)) continue;
-        const routed = { points: next, d: roundedPath(next, 8), ...(rect ? { labelAt: [rect.lx, rect.ly] } : {}) };
+        const routed = { points: next, d: roundedPath(next, cornerRadius), ...(rect ? { labelAt: [rect.lx, rect.ly] } : {}) };
         if (acceptSimplification && !acceptSimplification(other => pathCache.get(other),
           other => other === conn ? routed : pathCache.get(other))) continue;
         entry.points = next;
@@ -808,7 +808,7 @@ export function improveReadability(resolvedRoutes, {
         const gain = before.debt + before.frame - after.debt - after.frame;
         const rect = labelRectFor?.(conn, next, { routes: [...others.map(other => other.points), next], labels: labels.map(label => label.rect) });
         const hint = labelClears(rect, conn, others, labels) ? rect : null;
-        const routed = { points: next, d: roundedPath(next, 8), ...(hint ? { labelAt: [hint.lx, hint.ly] } : {}) };
+        const routed = { points: next, d: roundedPath(next, cornerRadius), ...(hint ? { labelAt: [hint.lx, hint.ly] } : {}) };
         feasible.push({ routed, sides, rect: hint, gain, length: routeLength(next) });
       }
       // Provisional labels can block the best lane on paper. Check the
@@ -890,7 +890,7 @@ export function improveReadability(resolvedRoutes, {
             });
             const hint = labelClears(rect, conn, routes, nextLabels) ? rect : null;
             if (hint) nextLabels.push({ conn, rect: hint });
-            return [conn, { points, d: roundedPath(points, 8), ...(hint ? { labelAt: [hint.lx, hint.ly] } : {}) }];
+            return [conn, { points, d: roundedPath(points, cornerRadius), ...(hint ? { labelAt: [hint.lx, hint.ly] } : {}) }];
           }));
           compositions -= 1;
           if (acceptSimplification && !acceptSimplification(conn => pathCache.get(conn),
@@ -989,7 +989,7 @@ export function improveReadability(resolvedRoutes, {
           for (const end of slots(geometry.to, sides.toSide, geometry.end)) {
             const corner = horizontal(sides.fromSide) ? [end[0], start[1]] : [start[0], end[1]];
             const points = normalizeRoutePoints([start, corner, end]);
-            const routed = { points, d: roundedPath(points, 8) };
+            const routed = { points, d: roundedPath(points, cornerRadius) };
             const cost = readabilityCost(conn, routed, others);
             if (cost >= bestCost || points.length !== 3 || !points.every(withinScene)
                 || !endpointSlotsClear([{ conn, points }], others,
